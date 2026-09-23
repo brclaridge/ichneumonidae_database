@@ -24,6 +24,7 @@ import sqlite3
 import sys
 import time
 import xml.etree.ElementTree as ET
+from difflib import SequenceMatcher
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -461,9 +462,20 @@ def ensure_article_source(cur, article_row_id):
 
     # Try dedup by base citation key (e.g. "Araujo2020" without "_pensoft51361").
     # This catches ZooBank-imported sources that store a LSID instead of a real DOI.
+    # Author+year alone names several papers -- Sheng2010 through Sheng2010e are
+    # six different works -- so a key match is only taken when the titles agree,
+    # and the lettered variants are searched for the one that does. Matching on
+    # the bare key once filed the Mastrus paper under Sheng & Sun's Acaenitini
+    # paper and wrote the Mastrus DOI onto it.
     if base_key:
-        cur.execute("SELECT id, doi FROM sources WHERE citation_key=?", (base_key,))
-        existing = cur.fetchone()
+        existing = None
+        cur.execute(
+            "SELECT id, doi, title FROM sources WHERE citation_key=? "
+            "OR citation_key GLOB ?", (base_key, base_key + "[a-z]"))
+        for cand_id, cand_doi, cand_title in cur.fetchall():
+            if _same_title(title, cand_title):
+                existing = (cand_id, cand_doi)
+                break
         if existing:
             existing_id, existing_doi = existing
             # Update the existing source's DOI if it has a ZooBank LSID instead of a real DOI
@@ -494,6 +506,24 @@ def ensure_article_source(cur, article_row_id):
     )
     print(f"    Created source [{citation_key}] for pensoft article {pensoft_id}")
     return new_source_id
+
+
+def _same_title(a, b):
+    """True when two citations' titles are the same work.
+
+    Taxapad titles carry markdown asterisks, square brackets for translated
+    titles and a closing full stop; the XML's do not. Compared on letters and
+    digits only, with a high similarity bar because two papers by one author in
+    one year often share most of their words ("... of China with description of
+    a new species").
+    """
+    if not a or not b:
+        return False
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
+    na, nb = norm(a), norm(b)
+    if not na or not nb:
+        return False
+    return na == nb or SequenceMatcher(None, na, nb).ratio() >= 0.9
 
 
 def _fill_article_metadata_from_xml(cur, article_row_id, xml_path):
