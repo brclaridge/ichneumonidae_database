@@ -298,9 +298,12 @@ with holotype data. Combinations and type data entered this way are cited with
 the Taxapad roles. Key 236, 6 treatments and 5 figures linked; 21 distribution
 records added (14 specimen, 7 prose).
 
-`scrape_pensoft_keys.relink_pensoft_records` would also have linked **71 older
-figures/treatments** from other papers (figures 805-847 and on). Those were
-held back unreviewed; spot-check them before running `--relink` globally.
+The 71 older links the relink also proposed were reviewed and applied the same
+day: 56 *Dusona* habitus plates (jhr.91.83318), 6 *Coleocentrus* (bdj.1.e1008),
+1 *Hymenoepimecis bicolor*, 1 *Enicospilus kikuchii* treatment, and 7 *Dusona*
+character plates. The caption linker used to file a comparative plate under
+the first species named in it. It now links a caption that cites several
+species, without opening on one, to their shared genus (or nothing).
 
 ---
 

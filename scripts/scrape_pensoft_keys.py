@@ -1314,47 +1314,76 @@ def _get_article_genus_hints(cur, article_row_id, captions=None):
 
 
 def _link_figure_caption(cur, article_row_id, caption, article_genus_hints=None):
-    """Link a figure caption to a species or genus conservatively."""
+    """Link a figure caption to a species or genus conservatively.
+
+    A caption that opens with a species is about that species, even when a
+    second one shares the plate. One that opens with a character and cites
+    several species as examples ("Shape of the antennal carina. a narrow
+    (D. blanda) b ... (D. bicoloripes)") is a comparative plate, not a picture
+    of the first species named: it links to their shared genus, or to nothing
+    when they span genera.
+    """
     if not caption:
         return None, None
 
-    for g_name, ep in FULL_TAXON_RE.findall(caption):
-        ep = ep.lower()
-        if ep in FIGURE_EPITHET_EXCLUSIONS:
-            continue
+    def valid_species(g_name, ep):
         cur.execute(
-            "SELECT s.id FROM species s JOIN genera g ON s.genus_id = g.id "
+            "SELECT s.id, s.genus_id FROM species s JOIN genera g ON s.genus_id = g.id "
             "WHERE g.name=? AND s.epithet=? AND s.status='valid'",
             (g_name, ep)
         )
-        sp_row = cur.fetchone()
-        if sp_row:
-            return sp_row[0], None
+        return cur.fetchone()
 
-        cur.execute("SELECT id FROM genera WHERE name=?", (g_name,))
-        g_row = cur.fetchone()
-        if g_row:
-            return None, g_row[0]
+    found = {}           # species_id -> genus_id
+    leading = None       # (position, species_id) of the earliest species named
+    first_genus = None   # first full-name genus that exists, for the fallback
+
+    def note(m, sp_row):
+        nonlocal leading
+        found.setdefault(sp_row[0], sp_row[1])
+        if leading is None or m.start() < leading[0]:
+            leading = (m.start(), sp_row[0])
+
+    for m in FULL_TAXON_RE.finditer(caption):
+        g_name, ep = m.group(1), m.group(2).lower()
+        if ep in FIGURE_EPITHET_EXCLUSIONS:
+            continue
+        sp_row = valid_species(g_name, ep)
+        if sp_row:
+            note(m, sp_row)
+            continue
+        if first_genus is None:
+            cur.execute("SELECT id FROM genera WHERE name=?", (g_name,))
+            g_row = cur.fetchone()
+            if g_row:
+                first_genus = g_row[0]
 
     genus_hints = article_genus_hints
     if genus_hints is None:
         genus_hints = _get_article_genus_hints(cur, article_row_id)
 
-    for initial, ep in ABBREV_TAXON_RE.findall(caption):
-        ep = ep.lower()
+    for m in ABBREV_TAXON_RE.finditer(caption):
+        initial, ep = m.group(1), m.group(2).lower()
         if ep in FIGURE_EPITHET_EXCLUSIONS:
             continue
         candidates = [g for g in genus_hints if g.startswith(initial)]
         if len(candidates) != 1:
             continue
-        cur.execute(
-            "SELECT s.id FROM species s JOIN genera g ON s.genus_id = g.id "
-            "WHERE g.name=? AND s.epithet=? AND s.status='valid'",
-            (candidates[0], ep)
-        )
-        sp_row = cur.fetchone()
+        sp_row = valid_species(candidates[0], ep)
         if sp_row:
-            return sp_row[0], None
+            note(m, sp_row)
+
+    if len(found) == 1:
+        return next(iter(found)), None
+    # Only figure numbers or punctuation before the first species: it leads.
+    if found and not re.sub(r'[\d\s.,:;()–—-]', '', caption[:leading[0]]):
+        return leading[1], None
+    if found:
+        genera = set(found.values())
+        return (None, genera.pop()) if len(genera) == 1 else (None, None)
+
+    if first_genus is not None:
+        return None, first_genus
 
     for g_name in GENUS_ONLY_RE.findall(caption):
         cur.execute("SELECT id FROM genera WHERE name=?", (g_name,))
