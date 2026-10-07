@@ -167,6 +167,9 @@ def _ref_keys(refs, catalog_key):
 
 COMBINATION_ROLE = "taxapad_combination"
 TYPE_ROLE = "taxapad_type"
+# Combinations and type data entered from a paper directly (not via Taxapad)
+# are cited with role 'primary'; both feed the same popup lines.
+DIRECT_ROLE = "primary"
 # Order the popup reads them in: what the type is, then whose and where.
 TYPE_CATEGORY_ORDER = ["status", "sex", "designation", "locality",
                        "depository", "condition", "horizon"]
@@ -260,11 +263,11 @@ def _combinations(cur, subfamily_name):
         LEFT JOIN record_sources rs
                ON rs.table_name = 'species_combinations'
               AND rs.record_id = c.id
-              AND rs.role = ?
+              AND rs.role IN (?, ?)
         LEFT JOIN sources src ON src.id = rs.source_id
         WHERE UPPER(sf.name) = UPPER(?)
         ORDER BY c.species_id, src.year, src.citation_key
-    """, (COMBINATION_ROLE, subfamily_name))
+    """, (COMBINATION_ROLE, DIRECT_ROLE, subfamily_name))
 
     rows = defaultdict(dict)
     for sp_id, c_id, genus, subgenus, key, authors, year in cur.fetchall():
@@ -321,11 +324,11 @@ def _type_data(cur, subfamily_name):
         LEFT JOIN record_sources rs
                ON rs.table_name = 'species_type_data'
               AND rs.record_id = t.id
-              AND rs.role = ?
+              AND rs.role IN (?, ?)
         LEFT JOIN sources src ON src.id = rs.source_id
         WHERE UPPER(sf.name) = UPPER(?)
         ORDER BY t.species_id, t.category, src.year, src.citation_key
-    """, (TYPE_ROLE, subfamily_name))
+    """, (TYPE_ROLE, DIRECT_ROLE, subfamily_name))
 
     rows = defaultdict(dict)
     for sp_id, t_id, category, value, detail, key, authors, year in cur.fetchall():
