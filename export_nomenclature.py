@@ -175,6 +175,9 @@ TYPE_CATEGORY_ORDER = ["status", "sex", "designation", "locality",
                        "depository", "condition", "horizon"]
 OD_ROLE = "taxapad_original_description"
 LIT_ROLE = "taxapad_literature"
+# An original description entered from the paper itself, not via Taxapad
+# (e.g. a replacement name published after the 2016 catalogue).
+DIRECT_OD_ROLE = "original_description"
 
 # How to walk from each name table back to the subfamily that owns it, for the
 # treatment links written by scripts/taxapad_link_literature.py.
@@ -224,10 +227,10 @@ def _treatments(cur, subfamily_name):
             {join}
             JOIN subfamilies sf ON g.subfamily_id = sf.id
             WHERE rs.table_name = ?
-              AND rs.role IN (?, ?)
+              AND rs.role IN (?, ?, ?)
               AND UPPER(sf.name) = UPPER(?)
-            ORDER BY rs.record_id, (rs.role <> ?), src.year, src.citation_key
-        """, (table, OD_ROLE, LIT_ROLE, subfamily_name, OD_ROLE))
+            ORDER BY rs.record_id, (rs.role NOT IN (?, ?)), src.year, src.citation_key
+        """, (table, OD_ROLE, DIRECT_OD_ROLE, LIT_ROLE, subfamily_name, OD_ROLE, DIRECT_OD_ROLE))
         by_record = defaultdict(list)
         for rec_id, role, notes, key, authors, year, doi in cur.fetchall():
             by_record[rec_id].append({
@@ -236,7 +239,7 @@ def _treatments(cur, subfamily_name):
                 "year": year,
                 "doi": doi,
                 "treatment": notes or None,
-                "isOriginal": role == OD_ROLE,
+                "isOriginal": role in (OD_ROLE, DIRECT_OD_ROLE),
             })
         out[table] = by_record
     return out
