@@ -318,9 +318,15 @@ displaced, so they have never actually been read: Cryptopimpla from Sulawesi
 
 ## Known gaps
 
-- **ASP DOIs do not parse.** `_pensoft_id_from_doi` cannot read
-  `10.3897/asp.83.e151385` — the `e` prefix. One paper blocked (Stenarella
-  revision, 2 keys).
+- **ASP (fixed 2026-10-11).** The journal moved to
+  `arthropod-systematics.arphahub.com`; `asp.pensoft.net` no longer resolves.
+  `_pensoft_id_from_doi` now reads the `e` prefix. The Stenarella revision
+  (`10.3897/asp.83.e151385`) is in: keys 237-238 (24 terminals), 19
+  treatments, 29 figures, 44 distribution records. Its terminals carry a species
+  number ("2. S. brykella Roman"), which `match_taxa` now strips; that also
+  linked the 26 terminals of the Korean *Orthocentrus* key (81). The prose
+  importer learned the "Afrotropical. Known records from ..." lead-in and the
+  flush "BruneiNR" / "DenmarkNR-G" new-record markers.
 - **Six early ZooKeys papers (2009–2010, volumes 5–49) serve no TaxPub XML.**
   The journal predates the format. Not extractable.
 - **51 legacy DEZ papers, 1894–2013**, sit under Wiley `10.1002/mmnd.*` DOIs

@@ -55,7 +55,7 @@ JOURNALS = {
     "alpento":       {"host": "alpineentomology.pensoft.net",      "name": "Alpine Entomology",                     "issn": "2535-0889"},
     "bdj":           {"host": "bdj.pensoft.net",                   "name": "Biodiversity Data Journal",             "issn": "1314-2836"},
     "afriinvertebr": {"host": "africaninvertebrates.pensoft.net",  "name": "African Invertebrates",                 "issn": "2305-2562"},
-    "asp":           {"host": "asp.pensoft.net",                   "name": "Arthropod Systematics & Phylogeny",     "issn": "1864-8312"},
+    "asp":           {"host": "arthropod-systematics.arphahub.com", "name": "Arthropod Systematics & Phylogeny",     "issn": "1864-8312"},
 }
 
 # Extra keywords (beyond subfamily names) that indicate ichneumonid relevance
@@ -275,7 +275,7 @@ def _pensoft_id_from_doi(doi):
     """Extract the Pensoft article ID from a DOI like 10.3897/zookeys.213.3309."""
     if not doi:
         return None
-    m = re.search(r'10\.3897/[a-z]+\.\d+\.(\d+)', doi)
+    m = re.search(r'10\.3897/[a-z]+\.\d+\.e?(\d+)', doi, re.I)
     return int(m.group(1)) if m else None
 
 
@@ -1690,6 +1690,8 @@ def match_taxa(cur, dry_run):
 
     for couplet_id, taxon_name in couplets:
         name = taxon_name.strip()
+        # Drop a leading species number: "2. S. brykella Roman", "16 . S. tripartita"
+        name = re.sub(r'^\d+\s*\.\s*', '', name)
         # Remove "sp. nov.", "sp. n.", "spec. nov.", "comb. nov." suffixes
         name = re.sub(r',?\s+(?:sp\.?\s*n(?:ov)?\.?|spec\.\s*nov\.?|comb\.\s*n(?:ov)?\.?)\s*$',
                        '', name, flags=re.IGNORECASE).strip()
