@@ -2344,7 +2344,7 @@ def extract_treatments(journal_key, cur, dry_run, progress=None):
             if genus_name and species_epithet:
                 cur.execute(
                     "SELECT s.id FROM species s JOIN genera g ON s.genus_id = g.id "
-                    "WHERE g.name=? AND s.epithet=?",
+                    "WHERE g.name=? AND s.epithet=? AND s.status='valid'",
                     (genus_name, species_epithet)
                 )
                 sp_row = cur.fetchone()
@@ -2566,7 +2566,7 @@ def import_treatments(cur, dry_run):
 
         # Check if species already exists — link treatment even if we don't import
         cur.execute(
-            "SELECT id FROM species WHERE genus_id = ? AND epithet = ?",
+            "SELECT id FROM species WHERE genus_id = ? AND epithet = ? AND status = 'valid'",
             (genus_id, epithet)
         )
         existing = cur.fetchone()
@@ -2711,7 +2711,7 @@ def relink_pensoft_records(cur, dry_run):
     for treat_id, genus_name, epithet in unlinked_treats:
         cur.execute(
             "SELECT s.id FROM species s JOIN genera g ON s.genus_id = g.id "
-            "WHERE g.name=? AND s.epithet=?",
+            "WHERE g.name=? AND s.epithet=? AND s.status='valid'",
             (genus_name, epithet)
         )
         sp_row = cur.fetchone()
