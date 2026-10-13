@@ -25,9 +25,15 @@ reported.
 
     python3 scripts/split_taxapad_homonyms.py --dry-run
     python3 scripts/split_taxapad_homonyms.py --apply
+
+`--pairs FILE` takes a CSV with columns genus, epithet, senior, junior
+(Taxapad taxon ids) instead of the three pairs below. The 2026-10-12 audit
+built one for the 71 further pairs, deciding the senior from Taxapad's own
+"[homonym]" flag where it has one and from the older date where it does not.
 """
 
 import argparse
+import csv
 import re
 import sqlite3
 import sys
@@ -86,23 +92,38 @@ def main():
         if ARGS.apply:
             _log_change(cur, *a)
 
-    for genus, epithet, senior, junior, junior_og in PAIRS:
-        s_name, s_author, s_year, s_og = tp.execute(
-            "SELECT t.scientific_name, t.author, t.year, (SELECT scientific_name FROM taxon WHERE taxon_id = "
-            "t.original_genus_id) FROM taxon t WHERE taxon_id = ?", (senior,)).fetchone()
+    def original_genus(taxon, genus):
+        og = tp.execute("SELECT (SELECT scientific_name FROM taxon WHERE taxon_id = t.original_genus_id) "
+                        "FROM taxon t WHERE taxon_id = ?", (taxon,)).fetchone()[0]
+        if not og or (og.split()[0] == genus and len(og.split()) == 1):
+            return None
+        return og.split()[-1]
+
+    pairs = PAIRS
+    if ARGS.pairs:
+        pairs = [(r["genus"], r["epithet"], int(r["senior"]), int(r["junior"]), None)
+                 for r in csv.DictReader(open(ARGS.pairs))]
+    for genus, epithet, senior, junior, junior_og in pairs:
+        s_name, s_author, s_year = tp.execute("SELECT scientific_name, author, year FROM taxon "
+                                              "WHERE taxon_id = ?", (senior,)).fetchone()
         j_name, j_author, j_year = tp.execute("SELECT scientific_name, author, year FROM taxon "
                                               "WHERE taxon_id = ?", (junior,)).fetchone()
-        s_og = None if not s_og or s_og.split()[0] == genus and len(s_og.split()) == 1 else s_og.split()[-1]
+        s_og = original_genus(senior, genus)
+        if junior_og is None:
+            junior_og = original_genus(junior, genus)
         print(f"\n== {genus} {epithet}: senior {s_author}, {s_year} (taxon {senior}); "
               f"junior {j_author}, {j_year} (taxon {junior})")
 
-        live_id, l_author, l_year, l_og = cur.execute(
-            "SELECT s.id, s.author, s.year, s.original_genus FROM species s JOIN genera g ON g.id = s.genus_id "
+        live_id, l_author, l_year, l_og, l_taxon = cur.execute(
+            "SELECT s.id, s.author, s.year, s.original_genus, s.taxapad_taxon_id FROM species s "
+            "JOIN genera g ON g.id = s.genus_id "
             "WHERE g.name = ? AND s.epithet = ? AND s.status = 'valid'", (genus, epithet)).fetchone()
         genus_id = cur.execute("SELECT genus_id FROM species WHERE id = ?", (live_id,)).fetchone()[0]
 
         # --- the senior keeps the valid row --------------------------------------
-        if (l_author, l_year) != (s_author, s_year) or l_og != s_og:
+        # Only rewrite the row when it currently holds the junior taxon (a swap).
+        # When it already is the senior, its author/year stay as curated.
+        if l_taxon == junior or (l_taxon is None and (l_author, l_year) != (s_author, s_year)):
             print(f"  row {live_id}: {l_author}, {l_year} ({l_og}) -> {s_author}, {s_year} ({s_og})")
             if ARGS.apply:
                 cur.execute("UPDATE species SET author = ?, year = ?, original_genus = ?, "
@@ -114,7 +135,8 @@ def main():
             cur.execute("UPDATE species SET taxapad_taxon_id = ? WHERE id = ?", (senior, live_id))
 
         # --- the junior gets a homonym row ---------------------------------------
-        row = cur.execute("SELECT id FROM species WHERE taxapad_taxon_id = ?", (junior,)).fetchone()
+        row = cur.execute("SELECT id FROM species WHERE taxapad_taxon_id = ? AND id != ?",
+                          (junior, live_id)).fetchone()
         jid = row[0] if row else None
         if jid is None:
             print(f"  add {genus} {epithet} {j_author}, {j_year} as status 'homonym'")
@@ -287,5 +309,6 @@ if __name__ == "__main__":
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--dry-run", action="store_true")
     g.add_argument("--apply", action="store_true")
+    ap.add_argument("--pairs", help="CSV of genus, epithet, senior, junior Taxapad taxon ids")
     ARGS = ap.parse_args()
     main()
