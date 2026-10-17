@@ -129,6 +129,32 @@ PERU = [
     "Ucayali",
 ]
 
+# The 24 provinces.
+ECUADOR = [
+    "Azuay", "Bolívar", "Cañar", "Carchi", "Chimborazo", "Cotopaxi", "El Oro",
+    "Esmeraldas", "Galápagos", "Guayas", "Imbabura", "Loja", "Los Ríos",
+    "Manabí", "Morona Santiago", "Napo", "Orellana", "Pastaza", "Pichincha",
+    "Santa Elena", "Santo Domingo de los Tsáchilas", "Sucumbíos", "Tungurahua",
+    "Zamora Chinchipe",
+]
+
+# The 23 states plus the Capital District and the Federal Dependencies.
+VENEZUELA = [
+    "Amazonas", "Anzoátegui", "Apure", "Aragua", "Barinas", "Bolívar",
+    "Carabobo", "Cojedes", "Delta Amacuro", "Distrito Capital", "Falcón",
+    "Guárico", "Lara", "Mérida", "Miranda", "Monagas", "Nueva Esparta",
+    "Portuguesa", "Sucre", "Táchira", "Trujillo", "Vargas", "Yaracuy", "Zulia",
+    "Dependencias Federales",
+]
+
+# The 22 departments.
+GUATEMALA = [
+    "Alta Verapaz", "Baja Verapaz", "Chimaltenango", "Chiquimula", "El Progreso",
+    "Escuintla", "Guatemala", "Huehuetenango", "Izabal", "Jalapa", "Jutiapa",
+    "Petén", "Quetzaltenango", "Quiché", "Retalhuleu", "Sacatepéquez",
+    "San Marcos", "Santa Rosa", "Sololá", "Suchitepéquez", "Totonicapán", "Zacapa",
+]
+
 # parent region name -> subdivisions. Taiwan's counties hang off the existing
 # "China-Taiwan" row, matching how "Taiwan-Nantou County" is already filed.
 PLAN = [
@@ -144,6 +170,9 @@ PLAN = [
     ("Norway", "Norway", NORWAY),
     ("Brazil", "Brazil", BRAZIL),
     ("Peru", "Peru", PERU),
+    ("Ecuador", "Ecuador", ECUADOR),
+    ("Venezuela", "Venezuela", VENEZUELA),
+    ("Guatemala", "Guatemala", GUATEMALA),
 ]
 
 
