@@ -41,6 +41,7 @@ ZOTERO_KEY = "RXI2TGV2"
 PDF = Path("/home/brandon/Zotero_2022-09-25/storage/E6GIR2MP/"
            "Broad and Kuslitzky - 2019 - A new species of Rodrigama Gauld (Hymenoptera Ich.pdf")
 PAGES = "193-200"
+AUTHORS = "Broad, Gavin R.; Kuslitzky, Wolf S."
 
 GENUS = "Rodrigama"
 OD_ROLE = "original_description"
@@ -154,14 +155,16 @@ def pdf_text():
 
 
 def update_source(cur, apply):
-    cur.execute("SELECT id, pages, zotero_key FROM sources WHERE lower(doi) = ?", (PAPER_DOI,))
-    src, pages, zkey = cur.fetchone()
-    if pages != PAGES or zkey != ZOTERO_KEY:
-        print(f"  source {src}: pages {pages!r} -> {PAGES!r}, zotero_key {zkey!r} -> {ZOTERO_KEY!r}")
+    cur.execute("SELECT id, authors, pages, zotero_key FROM sources WHERE lower(doi) = ?", (PAPER_DOI,))
+    src, authors, pages, zkey = cur.fetchone()
+    if (authors, pages, zkey) != (AUTHORS, PAGES, ZOTERO_KEY):
+        print(f"  source {src}: authors {authors!r} -> {AUTHORS!r}, pages {pages!r} -> {PAGES!r}, "
+              f"zotero_key {zkey!r} -> {ZOTERO_KEY!r}")
         if apply:
-            cur.execute("UPDATE sources SET pages = ?, zotero_key = ? WHERE id = ?", (PAGES, ZOTERO_KEY, src))
-            _log_change(cur, "sources", src, "update", {"pages": pages, "zotero_key": zkey},
-                        {"pages": PAGES, "zotero_key": ZOTERO_KEY}, src, "checked against the PDF")
+            cur.execute("UPDATE sources SET authors = ?, pages = ?, zotero_key = ? WHERE id = ?",
+                        (AUTHORS, PAGES, ZOTERO_KEY, src))
+            _log_change(cur, "sources", src, "update", {"authors": authors, "pages": pages, "zotero_key": zkey},
+                        {"authors": AUTHORS, "pages": PAGES, "zotero_key": ZOTERO_KEY}, src, "checked against the PDF")
     return src
 
 
