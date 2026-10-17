@@ -17,9 +17,9 @@ Paratype localities are filed under the districts they fall in where that is
 unambiguous (Carmel: Haifa; Almagor, Har Meron, Allone Abba: Northern). The
 Elah Valley sites (holotype, one paratype) are left at country level.
 
-The authors spell the new combination "taishanense". The epithet is kept as
-taishanensis here, matching longissima and maculata already in the genus,
-until the gender of Rodrigama is settled.
+The authors spell the new combination "taishanense", treating Rodrigama as
+neuter. We treat it as feminine (an arbitrary name ending in -a, ICZN 30.2.4;
+followed by longissima, maculata and koreana), so the epithet stays taishanensis.
 
     python3 scripts/ingest_broad2019_rodrigama.py --dry-run
     python3 scripts/ingest_broad2019_rodrigama.py --apply
