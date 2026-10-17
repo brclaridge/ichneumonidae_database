@@ -155,6 +155,13 @@ GUATEMALA = [
     "San Marcos", "Santa Rosa", "Sololá", "Suchitepéquez", "Totonicapán", "Zacapa",
 ]
 
+# The 16 regions, by their short names.
+CHILE = [
+    "Arica y Parinacota", "Tarapacá", "Antofagasta", "Atacama", "Coquimbo",
+    "Valparaíso", "Santiago Metropolitan", "O'Higgins", "Maule", "Ñuble",
+    "Biobío", "Araucanía", "Los Ríos", "Los Lagos", "Aysén", "Magallanes",
+]
+
 # parent region name -> subdivisions. Taiwan's counties hang off the existing
 # "China-Taiwan" row, matching how "Taiwan-Nantou County" is already filed.
 PLAN = [
@@ -173,6 +180,7 @@ PLAN = [
     ("Ecuador", "Ecuador", ECUADOR),
     ("Venezuela", "Venezuela", VENEZUELA),
     ("Guatemala", "Guatemala", GUATEMALA),
+    ("Chile", "Chile", CHILE),
 ]
 
 
