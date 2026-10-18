@@ -23,7 +23,9 @@ def pdf_text(pdf, layout=False):
 
 def restore_hyphens(text, layout):
     for a, b in set(re.findall(r"([A-Za-z]+)-[ \t]*\n\s*([a-z]+)", layout)):
-        if re.search(rf"\b{a}-{b}\b", layout):
+        # A paper that prints both spellings mid-line ("lateromedian", "latero-median") leaves no way to tell
+        # which one a line break hid, and rewriting would also change the unbroken ones; leave those joined.
+        if re.search(rf"\b{a}-{b}\b", layout) and not re.search(rf"\b{a}{b}\b", layout):
             text = re.sub(rf"\b{a}{b}\b", f"{a}-{b}", text)
     for a, b in set(re.findall(r"(\d[\d.]*) -[ \t]*\n\s*(\d[\d.]*)", layout)):
         text = text.replace(f"{a} {b}", f"{a} -{b}")
