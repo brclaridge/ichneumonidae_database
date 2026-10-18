@@ -48,13 +48,25 @@ def clean_lines(lines, running_head, lead=None):
     return out
 
 
-def to_markdown(lines, labels):
-    """Rejoin wrapped lines into paragraphs, a new one at each label, the label in bold."""
-    starts = tuple(labels)
-    label_re = re.compile("^((?:" + "|".join(re.escape(l) for l in labels) + r")(?: \([^)]*\))?(?:\.-?|:)?)")
+def to_markdown(lines, labels, strict=False, bare=()):
+    """Rejoin wrapped lines into paragraphs, a new one at each label, the label in bold.
+
+    By default any line starting with a label opens a paragraph. With strict=True
+    the label must be followed by punctuation or stand alone on its line, so a
+    wrapped line that happens to begin "Metasoma mostly yellow" stays put; `bare`
+    lists the paragraph openings that carry no punctuation in that paper."""
+    alternation = "|".join(re.escape(l) for l in sorted(labels, key=len, reverse=True))
+    label_re = re.compile(rf"^((?:{alternation})(?: \([^)]*\))?(?:\.-?|:)?)")
+    strict_re = re.compile(rf"^(?:{alternation})(?: ?[.:(]|$)")
+
+    def opens(s):
+        if strict:
+            return bool(strict_re.match(s)) or s.startswith(tuple(bare))
+        return s.startswith(tuple(labels))
+
     paras = []
     for s in lines:
-        if s.startswith(starts) or not paras:
+        if opens(s) or not paras:
             paras.append(s)
         elif paras[-1].endswith(("–", "-")) and not paras[-1].endswith(" -"):
             paras[-1] += s
@@ -67,7 +79,7 @@ def to_markdown(lines, labels):
     return "\n\n".join(md) + "\n"
 
 
-def sections(pdf, headings, running_head, labels, lead=None):
+def sections(pdf, headings, running_head, labels, lead=None, strict=False, bare=()):
     """{heading: markdown} for each heading, running to the next heading in `headings`.
     Headings with no text of their own (end markers) are left out."""
     layout = pdf_text(pdf, layout=True)
@@ -76,5 +88,5 @@ def sections(pdf, headings, running_head, labels, lead=None):
     order = sorted(starts.items(), key=lambda kv: kv[1])
     out = {}
     for (heading, start), (_, end) in zip(order, order[1:]):
-        out[heading] = to_markdown(clean_lines(lines[start + 1:end], running_head, lead), labels)
+        out[heading] = to_markdown(clean_lines(lines[start + 1:end], running_head, lead), labels, strict, bare)
     return out
