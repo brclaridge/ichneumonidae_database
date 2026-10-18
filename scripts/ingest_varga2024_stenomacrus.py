@@ -12,8 +12,8 @@ to females of the Afrotropical species goes in, with its Chilocyrtus hortorum
 and S. payet leads linked.
 
 The paper gives Kenyan localities by the old provinces, which ichdb has no
-regions for, so the records are by country. ICIPE had no depository code yet;
-it gets Kny_nrb_icipe, after the Taxapad pattern.
+regions for, so the records are by country. ICIPE has no Taxapad depository
+code; the depository is stored as the paper's acronym.
 
 Plazi deposited Figs 1-9 on Zenodo; they go into pensoft_figures under an
 article row (journal 'ejt'), as for Montichneumon.
@@ -47,7 +47,7 @@ COMBINATION_NOTE = "current combination"
 GENUS = "Stenomacrus"
 
 MRAC = ("Bgm_tvr_mrac", "Musée Royal de l'Afrique Centrale, (Congo Museum), Tervuren, Belgium.")
-ICIPE = ("Kny_nrb_icipe", "International Centre of Insect Physiology and Ecology, Nairobi, Kenya.")
+ICIPE = ("ICIPE", "International Centre of Insect Physiology and Ecology, Nairobi, Kenya.")
 VURIA = "Vuria Forest, Taita Hills, Coast Province, Kenya, 2162 m"
 KULAL = "Mt Kulal Forest, Eastern Province, Kenya, 1810 m"
 ITIENI = "Itieni Forest, Nyambene Hills, Eastern Province, Kenya, 2142 m"
@@ -186,6 +186,14 @@ def complete_species(cur, genus_id, ids, src, texts, apply):
                             "WHERE id = ?", (inst, locality, sid))
                 _log_change(cur, "species", sid, "update", dict(zip(("type_institution", "type_locality"), old)),
                             {"type_institution": inst, "type_locality": locality}, src, "holotype data from the paper")
+        coined = cur.execute("SELECT id FROM species_type_data WHERE species_id = ? AND category = 'depository' "
+                             "AND value = 'Kny_nrb_icipe'", (sid,)).fetchone()
+        if coined:
+            print(f"    depository Kny_nrb_icipe -> {depository[0]}")
+            if apply:
+                cur.execute("UPDATE species_type_data SET value = ? WHERE id = ?", (depository[0], coined[0]))
+                _log_change(cur, "species_type_data", coined[0], "update", {"value": "Kny_nrb_icipe"},
+                            {"value": depository[0]}, src, "use the paper's acronym, not a coined code")
         if not cur.execute("SELECT 1 FROM species_type_data WHERE species_id = ?", (sid,)).fetchone():
             print(f"    type data, {country} record")
             if apply:
