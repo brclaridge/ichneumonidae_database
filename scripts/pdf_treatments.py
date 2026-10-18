@@ -30,16 +30,26 @@ def restore_hyphens(text, layout):
     return text
 
 
-def clean_lines(lines, running_head, lead=None):
+def clean_lines(lines, running_head, lead=None, caption=r"(FIGURE|Figure) \d+\.", skip=()):
     """Drop running heads, folios and figure captions, and lines matching `lead`
-    before the first line of text (figure lists, ZooBank acts under a heading)."""
-    out, in_caption = [], False
+    before the first line of text (figure lists, ZooBank acts under a heading).
+    `skip` lists (start, end) patterns for blocks to drop whole, both lines
+    included, such as a table that flow mode has turned into loose cells."""
+    out, in_caption, in_skip = [], False, None
     for line in lines:
         s = line.strip()
+        if in_skip:
+            if re.search(in_skip, s):
+                in_skip = None
+            continue
+        block = next((end for start, end in skip if re.search(start, s)), None)
+        if block:
+            in_skip = block
+            continue
         if in_caption:
             in_caption = bool(s)
             continue
-        if re.match(r"(FIGURE|Figure) \d+\.", s):
+        if re.match(caption, s):
             in_caption = True
             continue
         if not s or re.search(running_head, s) or (lead and not out and re.search(lead, s)):
@@ -79,7 +89,8 @@ def to_markdown(lines, labels, strict=False, bare=()):
     return "\n\n".join(md) + "\n"
 
 
-def sections(pdf, headings, running_head, labels, lead=None, strict=False, bare=()):
+def sections(pdf, headings, running_head, labels, lead=None, strict=False, bare=(),
+             caption=r"(FIGURE|Figure) \d+\.", skip=()):
     """{heading: markdown} for each heading, running to the next heading in `headings`.
     Headings with no text of their own (end markers) are left out."""
     layout = pdf_text(pdf, layout=True)
@@ -88,5 +99,6 @@ def sections(pdf, headings, running_head, labels, lead=None, strict=False, bare=
     order = sorted(starts.items(), key=lambda kv: kv[1])
     out = {}
     for (heading, start), (_, end) in zip(order, order[1:]):
-        out[heading] = to_markdown(clean_lines(lines[start + 1:end], running_head, lead), labels, strict, bare)
+        out[heading] = to_markdown(clean_lines(lines[start + 1:end], running_head, lead, caption, skip),
+                                   labels, strict, bare)
     return out
