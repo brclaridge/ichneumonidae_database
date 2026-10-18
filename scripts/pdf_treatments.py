@@ -13,12 +13,51 @@ import subprocess
 from pathlib import Path
 
 
-def pdf_text(pdf, layout=False):
+def pdf_text(pdf, layout=False, columns=None):
+    """The text layer. `columns` is the x (in points) between the two columns of a
+    two-column paper; flow mode otherwise interleaves the two. Each page is then
+    cut into horizontal bands at every block that crosses the gutter (running
+    heads, the abstract, figure captions): those are read whole, and the
+    stretches between them left column first."""
     pdf = Path(pdf)
     if pdf.is_dir():
         pdf = next(pdf.glob("*.pdf"))
-    return subprocess.run(["pdftotext"] + (["-layout"] if layout else []) + [str(pdf), "-"],
-                          capture_output=True, text=True, check=True).stdout
+    mode = ["-layout"] if layout else []
+    if not columns:
+        return subprocess.run(["pdftotext"] + mode + [str(pdf), "-"], capture_output=True, text=True,
+                              check=True).stdout
+
+    def run(*args):
+        return subprocess.run(["pdftotext"] + list(args) + [str(pdf), "-"], capture_output=True, text=True,
+                              check=True).stdout
+
+    bbox = run("-bbox-layout")
+    out = []
+    for number, page in enumerate(re.findall(r"<page width=.*?</page>", bbox, re.S), 1):
+        width, height = map(float, re.search(r'<page width="([\d.]+)" height="([\d.]+)"', page).groups())
+        spans = []
+        for x0, y0, x1, y1 in re.findall(r'<block xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" '
+                                         r'yMax="([\d.]+)"', page):
+            if float(x0) < columns - 5 and float(x1) > columns + 5:
+                spans.append([float(y0), float(y1)])
+        bands = []
+        for y0, y1 in sorted(spans):
+            if bands and y0 <= bands[-1][1] + 1:
+                bands[-1][1] = max(bands[-1][1], y1)
+            else:
+                bands.append([y0, y1])
+        one = ["-f", str(number), "-l", str(number)]
+        top = 0.0
+        for y0, y1 in bands + [[height + 1, height + 1]]:
+            if y0 - top > 1:
+                for x, w in ((0, columns), (columns, width - columns)):
+                    out.append(run(*mode, *one, "-x", str(int(x)), "-y", str(int(top)), "-W", str(int(w) + 1),
+                                   "-H", str(int(y0 - top))).rstrip("\f"))
+            if y1 <= height:
+                out.append(run(*mode, *one, "-x", "0", "-y", str(int(y0)), "-W", str(int(width) + 1),
+                               "-H", str(int(y1 - y0) + 1)).rstrip("\f"))
+            top = y1 + 1
+    return "\n".join(out)
 
 
 def restore_hyphens(text, layout):
@@ -92,11 +131,11 @@ def to_markdown(lines, labels, strict=False, bare=()):
 
 
 def sections(pdf, headings, running_head, labels, lead=None, strict=False, bare=(),
-             caption=r"(FIGURE|Figure) \d+\.", skip=()):
+             caption=r"(FIGURE|Figure) \d+\.", skip=(), columns=None):
     """{heading: markdown} for each heading, running to the next heading in `headings`.
     Headings with no text of their own (end markers) are left out."""
-    layout = pdf_text(pdf, layout=True)
-    lines = restore_hyphens(pdf_text(pdf), layout).splitlines()
+    layout = pdf_text(pdf, layout=True, columns=columns)
+    lines = restore_hyphens(pdf_text(pdf, columns=columns), layout).splitlines()
     starts = {h: i for i, l in enumerate(lines) for h in headings if l.strip() == h}
     order = sorted(starts.items(), key=lambda kv: kv[1])
     out = {}
