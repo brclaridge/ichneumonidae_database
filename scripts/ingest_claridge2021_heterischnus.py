@@ -12,6 +12,8 @@ treatments (diagnosis, material, distribution; no descriptions). This adds:
   * this paper as a citation on the species and on the records it confirms
     that were cited only to Taxapad (e.g. huardi in Alberta, New York);
   * the author's full name and the Zotero key on the source.
+The partial Pensoft treatments are then deleted, so each taxon has one
+treatment on IoNA.
 
 The paper's plants (Pelargonium, Abies, Salix) stay in the text; Bragg's
 Amblyptilia pica record for huardi was already in from Taxapad.
@@ -181,6 +183,21 @@ def add_treatments(cur, genus_id, ids, src, apply):
                          pdf_treatments.pdf_text(PDF, layout=True), MODEL))
 
 
+def drop_pensoft_treatments(cur, src, apply):
+    """The scraper's partial treatments duplicate the full ones; keep only the full ones."""
+    rows = cur.execute("""SELECT pt.id, pt.genus_name, pt.species_epithet FROM pensoft_treatments pt
+                          JOIN pensoft_articles pa ON pa.id = pt.pensoft_article_id
+                          WHERE pa.source_id = ?""", (src,)).fetchall()
+    if rows:
+        print(f"  delete {len(rows)} partial Pensoft treatments")
+    if not apply:
+        return
+    for row_id, genus, epithet in rows:
+        cur.execute("DELETE FROM pensoft_treatments WHERE id = ?", (row_id,))
+        _log_change(cur, "pensoft_treatments", row_id, "delete", {"taxon": f"{genus} {epithet or ''}".strip()},
+                    None, src, "partial; superseded by the full monograph treatment")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     g = ap.add_mutually_exclusive_group(required=True)
@@ -203,6 +220,7 @@ def main():
         complete_mexicanus(cur, ids["mexicanus"], src, args.apply)
         cite_records(cur, ids, src, args.apply)
         add_treatments(cur, genus_id, ids, src, args.apply)
+        drop_pensoft_treatments(cur, src, args.apply)
         if args.apply:
             conn.commit()
             print("Applied.")
