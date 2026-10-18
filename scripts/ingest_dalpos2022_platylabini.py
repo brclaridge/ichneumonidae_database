@@ -16,9 +16,9 @@ Platylabini of the south-eastern United States. This:
   * adds genus and species treatments (subspecies treated in the paper are
     linked to their species) and the three keys.
 
-Records the paper rejects are not deleted here: A. ornatus in Idaho (the
-specimen is from Iowa) and Cyclolabus carolinensis in Florida (Porter's
-specimens are Neolinycus michaelis). See REJECTED.
+Two records the paper rejects are deleted (Brandon, 2026-10-18): A. ornatus in
+Idaho (the specimen is from Iowa) and Cyclolabus carolinensis in Florida
+(Porter's specimens are Neolinycus michaelis). See REJECTED.
 
 Kept as published: "Tropicolabus Heinrich, 1859" and "Cyclolabus Heinrich,
 1836" in the genera key (1959 and 1935 elsewhere); "Figure 43d" cited for a
@@ -345,7 +345,17 @@ def add_records(cur, src, apply):
         if apply:
             cite(cur, "species", sid, src)
     for (genus, epithet), regions in REJECTED.items():
-        print(f"  {genus} {epithet}: rejected by the paper, left in place: {', '.join(regions)}")
+        sid = species_id(cur, genus, epithet)
+        for name in regions:
+            row = cur.execute("SELECT d.id FROM distributions d JOIN regions r ON r.id = d.region_id "
+                              "WHERE d.species_id = ? AND r.name = ?", (sid, name)).fetchone()
+            if not row:
+                continue
+            print(f"  {genus} {epithet}: delete {name}, rejected by the paper")
+            if apply:
+                cur.execute("DELETE FROM distributions WHERE id = ?", (row[0],))   # the trigger drops its citations
+                _log_change(cur, "distributions", row[0], "delete", {"species_id": sid, "region": name}, None, src,
+                            "record rejected by Dal Pos et al. 2022")
 
 
 def sink_arkansae(cur, src, apply):
