@@ -22,23 +22,21 @@ Brazilian state.
 """
 
 import argparse
-import html
-import re
 import sys
 import time
 from pathlib import Path
-from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from db import connect
 from reclassify import _log_change
+import plazi_treatments
+from plazi_treatments import fetch, plazi_text
 
 SOURCE_KEY = "HerreraFlorez2019_grotea"
 SOURCE_NOTES = ("Treatments read from Plazi TreatmentBank (GBIF dataset 9a3cb769-b9a2-436d-98f9-e02647d9956b); "
                 "PDF not seen.")
-PLAZI = "https://tb.plazi.org/GgServer/xhtml/"
 MODEL = "claude-opus-5-5 (Plazi TreatmentBank xhtml, cleaned)"
 GENUS = "Grotea"
 DCBU = ("Bzl_scl_ufsc", "Departamento de Ecologia e Biologia Evolutiva, Universidade Federal de São Carlos, São "
@@ -83,35 +81,8 @@ KEY = [  # (couplet, label, text, next, taxon, epithet)
 ]
 
 
-def fetch(uuid):
-    req = Request(PLAZI + uuid, headers={"User-Agent": "IoNA/1.0 (ichsofna.org; taxonomic research)"})
-    with urlopen(req, timeout=30) as resp:
-        return resp.read().decode("utf-8", errors="replace")
-
-
-def plazi_text(page):
-    """The treatment body of a Plazi xhtml page as plain text."""
-    t = re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>", " ", page)
-    t = re.sub(r"<br\s*/?>|</p>|</div>|</h\d>", "\n", t)
-    t = html.unescape(re.sub(r"<[^>]+>", " ", t))
-    t = re.sub(r"\n\s*\n+", "\n", re.sub(r"[ \t]+", " ", t))
-    start = t.find(" Treatment ")
-    end = re.search(r"\n ?(?:References|Figures) ?\n", t[start:])
-    return t[start:start + end.start()] if end else t[start:]
-
-
 def to_markdown(text):
-    """Join Plazi's fragmented lines, drop its link labels, one paragraph per label."""
-    t = re.sub(r"View (?:FIGURES?|in CoL|at ENA)[^\n]*", " ", text)
-    t = re.sub(r"\s+", " ", t).strip()
-    t = re.sub(r"^Treatment .*?sp\. n\.\.? (?:\([^)]*\))? ?", "", t)   # heading and figure list
-    t = re.sub(r"\( ", "(", t)
-    t = re.sub(r" \)", ")", t)
-    t = re.sub(r" ([,.;:])", r"\1", t)
-    labels = "|".join(sorted(LABELS, key=len, reverse=True))
-    t = re.sub(rf" (?=(?:{labels})(?: \([^)]*\))?[.:])", "\n\n", t)
-    t = re.sub(rf"^((?:{labels})(?: \([^)]*\))?[.:])", r"**\1**", t, flags=re.M)
-    return t.strip() + "\n"
+    return plazi_treatments.to_markdown(text, LABELS)
 
 
 def cite(cur, table, record_id, src, role="primary"):

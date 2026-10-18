@@ -162,6 +162,14 @@ CHILE = [
     "Biobío", "Araucanía", "Los Ríos", "Los Lagos", "Aysén", "Magallanes",
 ]
 
+# The 32 departments and the Capital District.
+COLOMBIA = [
+    "Amazonas", "Antioquia", "Arauca", "Atlántico", "Bogotá", "Bolívar", "Boyacá", "Caldas", "Caquetá",
+    "Casanare", "Cauca", "Cesar", "Chocó", "Córdoba", "Cundinamarca", "Guainía", "Guaviare", "Huila",
+    "La Guajira", "Magdalena", "Meta", "Nariño", "Norte de Santander", "Putumayo", "Quindío", "Risaralda",
+    "San Andrés y Providencia", "Santander", "Sucre", "Tolima", "Valle del Cauca", "Vaupés", "Vichada",
+]
+
 # parent region name -> subdivisions. Taiwan's counties hang off the existing
 # "China-Taiwan" row, matching how "Taiwan-Nantou County" is already filed.
 PLAN = [
@@ -181,6 +189,7 @@ PLAN = [
     ("Venezuela", "Venezuela", VENEZUELA),
     ("Guatemala", "Guatemala", GUATEMALA),
     ("Chile", "Chile", CHILE),
+    ("Colombia", "Colombia", COLOMBIA),
 ]
 
 
