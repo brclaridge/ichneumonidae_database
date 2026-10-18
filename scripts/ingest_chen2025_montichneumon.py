@@ -159,10 +159,14 @@ KEY = [  # (couplet, label, text, next couplet, taxon, genus)
 
 
 def cite(cur, table, record_id, src, role="primary"):
-    if not cur.execute("SELECT 1 FROM record_sources WHERE table_name = ? AND record_id = ? AND source_id = ? "
-                       "AND role = ?", (table, record_id, src, role)).fetchone():
+    """One record_sources row per record and source; an original description outranks 'primary'."""
+    row = cur.execute("SELECT id, role FROM record_sources WHERE table_name = ? AND record_id = ? AND source_id = ?",
+                      (table, record_id, src)).fetchone()
+    if not row:
         cur.execute("INSERT INTO record_sources (table_name, record_id, source_id, role) VALUES (?, ?, ?, ?)",
                     (table, record_id, src, role))
+    elif role == OD_ROLE and row[1] != OD_ROLE:
+        cur.execute("UPDATE record_sources SET role = ? WHERE id = ?", (OD_ROLE, row[0]))
 
 
 def treatments():
