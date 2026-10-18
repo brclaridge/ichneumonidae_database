@@ -223,7 +223,7 @@ def add_new_species(cur, genus_id, apply):
         cur.execute("INSERT OR IGNORE INTO record_sources (table_name, record_id, source_id, role) "
                     "VALUES ('species', ?, ?, 'primary')", (species_id, paper_id))
         for category, value in (("status", "holotype"), ("sex", sex),
-                                ("locality", region), ("depository", "ZJUH")):
+                                ("locality", region), ("depository", "Cna_hzu_zjuh")):
             cur.execute("INSERT INTO species_type_data (species_id, category, value, notes) "
                         "VALUES (?, ?, ?, ?)", (species_id, category, value, "Gong et al. 2025"))
             cite_type_data(cur, cur.lastrowid, paper_id, apply)

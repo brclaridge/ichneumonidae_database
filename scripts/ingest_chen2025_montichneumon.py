@@ -52,7 +52,7 @@ SPECIES_LSID = "urn:lsid:zoobank.org:act:7FD7584D-9E45-4017-B3BE-A23555A8EDB6"
 TYPE = dict(type_institution="NMNS", type_catalog_no="NMNS ENT 8951-22",
             type_locality="Sian campground of Mt Danan, Shei-Pa National Park, Tai'an Township, Miaoli County, "
                           "Taiwan, 3090 m")
-DEPOSITORY = ("NMNS", "National Museum of Natural Science, Taichung, Taiwan.")
+DEPOSITORY = ("Cna_tcg_nmns", "National Museum of Natural Science, Taichung, Taiwan.")
 REGIONS = ["China-Taiwan", "Taiwan-Miaoli County", "Taiwan-Nantou County", "Taiwan-Taichung City"]
 
 HEADINGS = ["Genus Montichneumon Chen & Kikuchi gen. nov.",

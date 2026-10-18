@@ -58,7 +58,7 @@ AUSTRALIS_TYPE_DATA = [
     ("status", "holotype", None),
     ("sex", "female", None),
     ("locality", "U.S.A.-Georgia", None),
-    ("depository", "EMUS", "Entomology Museum, Utah State University, Logan, Utah, USA."),
+    ("depository", "Usa_lgn_emus", "Entomology Museum, Utah State University, Logan, Utah, USA."),
 ]
 AUSTRALIS_REGIONS = ["U.S.A.", "U.S.A.-Arkansas", "U.S.A.-Florida", "U.S.A.-Georgia"]
 QUADRICEPS_NEW_REGIONS = ["U.S.A.-New Hampshire"]

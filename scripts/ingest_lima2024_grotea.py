@@ -54,7 +54,7 @@ HERRERA2019 = dict(citation_key="HerreraFlorez2019_grotea", authors="Herrera-Fl�
                    notes="Entered from the reference list of Lima & Kumagai 2024 (10.11646/zootaxa.5403.1.7); "
                          "not seen.")
 
-DEPOSITORY = ("CCT-UFMG", "Coleção Entomológica do Centro de Coleções Taxonômicas, Universidade Federal de Minas "
+DEPOSITORY = ("Bzl_blh_ufmg", "Coleção Entomológica do Centro de Coleções Taxonômicas, Universidade Federal de Minas "
                           "Gerais, Belo Horizonte, Brazil.")
 # epithet -> (author, catalog no, type locality, type-data locality, regions)
 NEW_SPECIES = {

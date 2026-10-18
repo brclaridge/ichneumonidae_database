@@ -40,7 +40,7 @@ OD_ROLE = "original_description"
 COMBINATION_NOTE = "current combination"
 
 GENUS = "Ctenichneumon"
-DEPOSITORY = ("EMUS", "Entomology Museum, Utah State University, Logan, Utah, USA.")
+DEPOSITORY = ("Usa_lgn_emus", "Entomology Museum, Utah State University, Logan, Utah, USA.")
 REGIONS = ["U.S.A.", "U.S.A.-Arizona"]
 # epithet -> (catalog number, type locality, treatment pages)
 SPECIES = {
