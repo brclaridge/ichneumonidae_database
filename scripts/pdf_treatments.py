@@ -136,7 +136,10 @@ def sections(pdf, headings, running_head, labels, lead=None, strict=False, bare=
     Headings with no text of their own (end markers) are left out."""
     layout = pdf_text(pdf, layout=True, columns=columns)
     lines = restore_hyphens(pdf_text(pdf, columns=columns), layout).splitlines()
-    starts = {h: i for i, l in enumerate(lines) for h in headings if l.strip() == h}
+    starts = {}
+    for i, l in enumerate(lines):   # first occurrence: a heading may recur in a closing checklist
+        if l.strip() in headings:
+            starts.setdefault(l.strip(), i)
     order = sorted(starts.items(), key=lambda kv: kv[1])
     out = {}
     for (heading, start), (_, end) in zip(order, order[1:]):
