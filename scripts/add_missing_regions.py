@@ -170,6 +170,16 @@ COLOMBIA = [
     "San Andrés y Providencia", "Santander", "Sucre", "Tolima", "Valle del Cauca", "Vaupés", "Vichada",
 ]
 
+# The 7 provinces.
+COSTA_RICA = [
+    "Alajuela", "Cartago", "Guanacaste", "Heredia", "Limón", "Puntarenas", "San José",
+]
+
+# The 9 departments.
+BOLIVIA = [
+    "Beni", "Chuquisaca", "Cochabamba", "La Paz", "Oruro", "Pando", "Potosí", "Santa Cruz", "Tarija",
+]
+
 # parent region name -> subdivisions. Taiwan's counties hang off the existing
 # "China-Taiwan" row, matching how "Taiwan-Nantou County" is already filed.
 PLAN = [
@@ -190,6 +200,8 @@ PLAN = [
     ("Guatemala", "Guatemala", GUATEMALA),
     ("Chile", "Chile", CHILE),
     ("Colombia", "Colombia", COLOMBIA),
+    ("Costa Rica", "Costa Rica", COSTA_RICA),
+    ("Bolivia", "Bolivia", BOLIVIA),
 ]
 
 

@@ -13,9 +13,9 @@ treatments, and the key to females.
 Records are each species' countries (Table 2 and the distribution statements)
 plus the states/departments printed on the labels in the material examined.
 Localities whose labels name no state (Marcapata, Quincemil, Avispas, Coca,
-Abitagua, Sto. Domingo, Serra da Bocaina) count for the country only, and
-Bolivia (Cochabamba) and Costa Rica's Limón and Guanacaste have no region in
-ichdb. "Guanabara" (H. mariannae) is the former state now part of Rio de
+Abitagua, Sto. Domingo, Serra da Bocaina) count for the country only. The
+Bolivian and Costa Rican subdivisions come from scripts/add_missing_regions.py
+(run it first). "Guanabara" (H. mariannae) is the former state now part of Rio de
 Janeiro; "Prov. Punta" is read as Puntarenas.
 
 Depositories: USUC (Utah State University, Logan) reuses Usa_lgn_emus; NBCN
@@ -75,7 +75,7 @@ NEW = {
     "amazonensis": ("USUC", "Amazonas, Brazil", "Brazil-Amazonas", ["Brazil", "Brazil-Amazonas"]),
     "bicolor": ("NHML", "Boquerón Abad, Loreto, Peru", "Peru-Loreto",
                 ["Peru", "Peru-Loreto", "Ecuador", "Ecuador-Napo"]),
-    "brevis": ("USUC", "Cristal Mayu, Cochabamba, Bolivia", "Bolivia", ["Bolivia"]),
+    "brevis": ("USUC", "Cristal Mayu, Cochabamba, Bolivia", "Bolivia-Cochabamba", ["Bolivia", "Bolivia-Cochabamba"]),
     "chiquita": ("CNC", "Sacha Lodge, Rio Napo, Sucumbios, Ecuador", "Ecuador-Sucumbíos",
                  ["Ecuador", "Ecuador-Sucumbíos"]),
     "ete": ("MUSM", "CCNN Shaim, Bagua, Amazonas, Peru", "Peru-Amazonas", ["Peru", "Peru-Amazonas"]),
@@ -112,18 +112,18 @@ OLD = {
     "albomaculatus": ["Costa Rica", "Costa Rica-Puntarenas"],
     "atripleurum": ["Peru", "Peru-Ucayali", "Peru-Cusco", "Brazil", "Brazil-Amazonas", "Ecuador", "Ecuador-Sucumbíos",
                     "Ecuador-Napo"],
-    "brevicaudus": ["Costa Rica"],
-    "carinatus": ["Costa Rica", "Costa Rica-Heredia"],
-    "convexus": ["Costa Rica"],
+    "brevicaudus": ["Costa Rica", "Costa Rica-Limón"],
+    "carinatus": ["Costa Rica", "Costa Rica-Limón", "Costa Rica-Heredia"],
+    "convexus": ["Costa Rica", "Costa Rica-Limón"],
     "granulatus": ["Costa Rica", "Costa Rica-San José"],
     "morenus": ["Costa Rica", "Costa Rica-Puntarenas", "Panama", "Panama-Chiriquí"],
-    "nigrogena": ["Costa Rica", "Ecuador"],
-    "notaulator": ["Costa Rica", "Panama", "Panama-Chiriquí"],
+    "nigrogena": ["Costa Rica", "Costa Rica-Guanacaste", "Ecuador"],
+    "notaulator": ["Costa Rica", "Costa Rica-Limón", "Panama", "Panama-Chiriquí"],
     "parvatus": ["Costa Rica", "Costa Rica-Puntarenas", "Mexico", "Mexico-Veracruz"],
     "planifascies": ["Costa Rica", "Costa Rica-Puntarenas"],
     "scutellatus": ["Costa Rica", "Costa Rica-Puntarenas"],
     "singulatus": ["Costa Rica"],
-    "transversus": ["Costa Rica", "Brazil", "Brazil-Espírito Santo", "Peru", "Peru-Loreto"],
+    "transversus": ["Costa Rica", "Costa Rica-Limón", "Brazil", "Brazil-Espírito Santo", "Peru", "Peru-Loreto"],
 }
 
 RUNNING_HEAD = (r"^© 2018 Entomological Society of Canada$|^Downloaded from https://www\.cambridge\.org"
@@ -276,6 +276,15 @@ def main():
                     cite(cur, "species_combinations", cur.lastrowid, src)
         if added:
             print(f"  type data, citation and combination for {added} new species")
+        for epithet, (_, _, region, _) in NEW.items():
+            row = cur.execute("SELECT id, value FROM species_type_data WHERE species_id = ? AND category = 'locality'",
+                              (species[epithet],)).fetchone()
+            if row and row[1] != region:
+                print(f"  H. {epithet} type locality region {row[1]} -> {region}")
+                if args.apply:
+                    cur.execute("UPDATE species_type_data SET value = ? WHERE id = ?", (region, row[0]))
+                    _log_change(cur, "species_type_data", row[0], "update", {"value": row[1]}, {"value": region},
+                                src, "subdivision now in regions")
 
         counts = {"add": 0, "cite": 0}
         for epithet, regions in [(e, v[3]) for e, v in NEW.items()] + list(OLD.items()):
