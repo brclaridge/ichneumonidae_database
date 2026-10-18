@@ -32,8 +32,6 @@ Run add_missing_regions.py --apply first for the subdivisions.
 """
 
 import argparse
-import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -42,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from db import connect
 from reclassify import _log_change
+import pdf_treatments
 
 STORAGE = Path("/home/brandon/Zotero_2022-09-25/storage")
 AUTHORS = "Bordera, Santiago; Mazón, Marina; Sääksjärvi, Ilari E."
@@ -53,11 +52,8 @@ COMBINATION_NOTE = "current combination"
 MODEL = "claude-opus-5-5 (text layer of the PDF, cleaned)"
 DEPOSITORY = ("Usa_gvl_aei", "American Entomological Institute, 3005 S.W. 56th Avenue, Gainesville, Florida, "
                              "32608, U.S.A.")
-LABELS = ("Diagnosis.", "Description.", "Head", "Mesosoma", "Wings.", "Metasoma", "Colouration", "Male:",
-          "Etymology.", "Type material.", "Other features", "Remarks.")
-LABEL_RE = re.compile(r"^(Diagnosis\.|Description\.|Head(?: \([^)]*\))?\.-?|Mesosoma(?: \([^)]*\))?\.|Wings\.|"
-                      r"Metasoma(?: \([^)]*\))?\.|Colouration(?: \([^)]*\))?\.|Male:|Etymology\.|Type material\.|"
-                      r"Other features|Remarks\.)")
+LABELS = ("Diagnosis", "Description", "Head", "Mesosoma", "Wings", "Metasoma", "Colouration", "Male",
+          "Etymology", "Type material", "Other features", "Remarks")
 
 PART1_GROUP_KEY = "Key to the Neotropical species-groups of Atractodes"
 
@@ -179,67 +175,13 @@ PARTS = {
 
 
 def pdf_text(cfg, layout=False):
-    pdf = next((STORAGE / cfg["pdf"]).glob("*.pdf"))
-    return subprocess.run(["pdftotext"] + (["-layout"] if layout else []) + [str(pdf), "-"],
-                          capture_output=True, text=True, check=True).stdout
-
-
-def clean_lines(lines, running_head):
-    """Drop running heads, folios and figure captions from a stretch of the text layer."""
-    out, in_caption = [], False
-    for line in lines:
-        s = line.strip()
-        if in_caption:
-            in_caption = bool(s)
-            continue
-        if s.startswith("FIGURE "):
-            in_caption = True
-            continue
-        if not s or re.search(running_head, s):
-            continue
-        out.append(s)
-    return out
-
-
-def to_markdown(lines):
-    """Rejoin wrapped lines into paragraphs, one per labelled section, label in bold."""
-    paras = []
-    for s in lines:
-        if s.startswith(LABELS) or not paras:
-            paras.append(s)
-        elif paras[-1].endswith(("–", "-")) and not paras[-1].endswith(" -"):
-            paras[-1] += s
-        else:
-            paras[-1] += " " + s
-    md = []
-    for p in paras:
-        m = LABEL_RE.match(p)
-        md.append(f"**{m.group(1)}**{p[m.end():]}" if m else p)
-    return "\n\n".join(md) + "\n"
-
-
-def restore_hyphens(text, layout):
-    """pdftotext's flow mode drops the hyphen at every line break, compound or not.
-    Put it back where the same compound is printed hyphenated mid-line elsewhere."""
-    for a, b in set(re.findall(r"([A-Za-z]+)-[ \t]*\n\s*([a-z]+)", layout)):
-        if re.search(rf"\b{a}-{b}\b", layout):
-            text = re.sub(rf"\b{a}{b}\b", f"{a}-{b}", text)
-    return text
+    return pdf_treatments.pdf_text(STORAGE / cfg["pdf"], layout)
 
 
 def treatments(cfg):
-    layout = pdf_text(cfg, layout=True)
-    lines = restore_hyphens(pdf_text(cfg), layout).splitlines()
     headings = [f"{GENUS} {e} sp. nov." for e in cfg["species"]] + cfg["end_headings"]
-    starts = {h: i for i, l in enumerate(lines) for h in headings if l.strip() == h}
-    order = sorted(starts.items(), key=lambda kv: kv[1])
-    out = {}
-    for (heading, start), (_, end) in zip(order, order[1:]):
-        if heading.endswith("sp. nov."):
-            body = clean_lines(lines[start + 1:end], cfg["running_head"])
-            if body and body[0].startswith("(Fig"):
-                body = body[1:]
-            out[heading.split()[1]] = to_markdown(body)
+    found = pdf_treatments.sections(STORAGE / cfg["pdf"], headings, cfg["running_head"], LABELS, lead=r"^\(Figs?\.? ")
+    out = {h.split()[1]: md for h, md in found.items() if h.endswith("sp. nov.")}
     missing = set(cfg["species"]) - set(out)
     if missing:
         raise SystemExit(f"no treatment found for {sorted(missing)}")
