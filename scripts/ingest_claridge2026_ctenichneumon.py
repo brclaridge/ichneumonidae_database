@@ -109,7 +109,9 @@ def complete_species(cur, genus_id, src, texts, apply):
                 _log_change(cur, "species", sid, "update", {k: old[k] for k in changed}, changed, src,
                             "holotype data from the paper")
         if not apply:
-            print(f"    regions {', '.join(REGIONS)}; treatment {len(texts[epithet])} chars, pp. {pages}")
+            if not cur.execute("SELECT 1 FROM monograph_treatments WHERE source_id = ? AND taxon_name_raw = ?",
+                               (src, f"{GENUS} {epithet}")).fetchone():
+                print(f"    regions {', '.join(REGIONS)}; treatment {len(texts[epithet])} chars, pp. {pages}")
             continue
         cite(cur, "species", sid, src, OD_ROLE)
         if not cur.execute("SELECT 1 FROM species_type_data WHERE species_id = ?", (sid,)).fetchone():
