@@ -6,7 +6,9 @@ Read from the PDF in Zotero (item ZIR2DKUA); the paper is CC BY 4.0.
 The species, their records and hosts were already in, as were the 8 Pensoft
 figures and four partial Pensoft treatments. This adds full genus and species
 treatments and the female and male keys, deletes the partial Pensoft
-treatments (one treatment per taxon), and links Figs 5-6 to the species: they
+treatments (one treatment per taxon) and the scraper's copies of the two keys
+(same couplets, but with "A."/"B." prefixes and the macrurus leads unlinked),
+and links Figs 5-6 to the species: they
 were attached to the genus only, because the paper spells the species
 "macrurus" and ichdb has "macrura".
 
@@ -164,6 +166,19 @@ def drop_pensoft_treatments(cur, src, apply):
                     None, src, "partial; superseded by the full monograph treatment")
 
 
+def drop_scraper_keys(cur, src, apply):
+    """The Pensoft scraper's copies of the keys, superseded by the ones added here."""
+    rows = cur.execute("SELECT id, title FROM identification_keys WHERE source_id = ? AND title LIKE 'Key to species — %'",
+                       (src,)).fetchall()
+    for key_id, title in rows:
+        print(f"  delete scraper key '{title}' ({key_id})")
+        if apply:
+            cur.execute("DELETE FROM key_couplets WHERE key_id = ?", (key_id,))
+            cur.execute("DELETE FROM identification_keys WHERE id = ?", (key_id,))
+            _log_change(cur, "identification_keys", key_id, "delete", {"title": title}, None, src,
+                        "duplicate of the key added from the PDF")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     g = ap.add_mutually_exclusive_group(required=True)
@@ -187,6 +202,7 @@ def main():
         add_keys(cur, genus_id, ids, src, args.apply)
         link_figures(cur, ids, src, args.apply)
         drop_pensoft_treatments(cur, src, args.apply)
+        drop_scraper_keys(cur, src, args.apply)
         if args.apply:
             conn.commit()
             print("Applied.")
