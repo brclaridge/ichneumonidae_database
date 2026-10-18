@@ -39,7 +39,7 @@ def clean_lines(lines, running_head, lead=None):
         if in_caption:
             in_caption = bool(s)
             continue
-        if s.startswith("FIGURE "):
+        if re.match(r"(FIGURE|Figure) \d+\.", s):
             in_caption = True
             continue
         if not s or re.search(running_head, s) or (lead and not out and re.search(lead, s)):
