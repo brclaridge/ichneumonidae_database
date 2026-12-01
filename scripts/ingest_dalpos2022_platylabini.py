@@ -13,8 +13,9 @@ Platylabini of the south-eastern United States. This:
   * carries out its act: Neolinycus michaelis arkansae Heinrich, 1977 is a
     junior synonym of the nominate subspecies (the subspecies row becomes a
     synonym of N. michaelis); georgianus was already a synonym;
-  * adds genus and species treatments (subspecies treated in the paper are
-    linked to their species) and the three keys.
+  * adds genus and species treatments (a subspecies treated in the paper is
+    linked to its subspecies row, or to its species if it is the nominate
+    one), and the three keys.
 
 Two records the paper rejects are deleted (Brandon, 2026-10-18): A. ornatus in
 Idaho (the specimen is from Iowa) and Cyclolabus carolinensis in Florida
@@ -396,17 +397,27 @@ def add_treatments(cur, src, apply):
     for h, (g, e, treated, author, pp) in SPECIES.items():
         entries.append((genus_id(cur, g), species_id(cur, g, e), treated or f"{g} {e}", author, found[h], pp))
     for gid, sid, name, author, body, pp in entries:
-        kind = "species" if sid else "genus"
-        if cur.execute("SELECT 1 FROM monograph_treatments WHERE source_id = ? AND taxon_kind = ? "
-                       "AND taxon_name_raw = ?", (src, kind, name)).fetchone():
+        # A subspecies the paper treats goes on its own subspecies row when
+        # ichdb has one (L. exhortator thoracicus, P. opaculus americanus).
+        # A nominate one (C. gracilicornis gracilicornis) has none and stays
+        # on the species. Relinked 2026-11-30.
+        words = name.split()
+        ssid = None
+        if sid and len(words) == 3:
+            row = cur.execute("SELECT id FROM subspecies WHERE species_id = ? AND epithet = ?",
+                              (sid, words[2])).fetchone()
+            ssid = row[0] if row else None
+        kind = "subspecies" if ssid else "species" if sid else "genus"
+        if cur.execute("SELECT 1 FROM monograph_treatments WHERE source_id = ? "
+                       "AND taxon_name_raw = ?", (src, name)).fetchone():
             continue
         print(f"  {kind} treatment {name}: {len(body)} chars, pp. {pp}")
         if apply:
             cur.execute("""INSERT INTO monograph_treatments
-                               (taxon_kind, linked_genus_id, linked_species_id, taxon_name_raw, author_raw, body_md,
-                                source_id, source_page, raw_ocr, extractor_model)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                        (kind, gid, sid, name, author, body, src, pp, layout_text(), MODEL))
+                               (taxon_kind, linked_genus_id, linked_species_id, linked_subspecies_id, taxon_name_raw,
+                                author_raw, body_md, source_id, source_page, raw_ocr, extractor_model)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (kind, gid, sid, ssid, name, author, body, src, pp, layout_text(), MODEL))
 
 
 def add_keys(cur, src, apply):

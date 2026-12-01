@@ -1146,6 +1146,10 @@ def export_monograph_treatments(cur, subfamily_name, out_dir):
             key = genus_name
         elif taxon_kind == "species" and genus_name and species_epithet:
             key = f"{genus_name} {species_epithet}"
+        elif taxon_kind == "subspecies" and genus_name and species_epithet and subspecies_epithet:
+            # The current trinomial, as for species: a work may print the
+            # taxon as a binomial (Porter 1977's Agonocryptus discoidaloides).
+            key = f"{genus_name} {species_epithet} {subspecies_epithet}"
         else:
             key = name_raw
         entry = {
@@ -1156,6 +1160,10 @@ def export_monograph_treatments(cur, subfamily_name, out_dir):
             "source": _format_citation(src_authors, src_year) or src_key,
             "sourceKey": src_key,
         }
+        # A work printed under an older combination or a synonym (Porter's
+        # Cryptanura vallis, now C. ectypa): the card says "as <printed>".
+        if taxon_kind in ("species", "subspecies") and key != name_raw and species_epithet:
+            entry["printedName"] = name_raw
         if doi and doi.startswith("10."):
             entry["sourceUrl"] = f"https://doi.org/{doi}"
         if source_page:
