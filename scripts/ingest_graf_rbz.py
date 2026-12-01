@@ -38,6 +38,27 @@ PAPERS = {
             ("Xorides", "euthrix"): [("Cerambycidae", "Alphus", None, "reared from trunks of Fagara sp. (Rutaceae)")],
         },
     ),
+    # As espécies de Epelaspis Townes da região Sul do Brasil. Rev. Bras. Zool. 13(3): 773-779.
+    # Graf & Kumagai. E. renatoi and E. ketiae described (Taxapad has both, Brazil-level).
+    # "Todo o material foi depositado na coleção de Entomologia Pe. J.S. Moure [DZUP],
+    # exceto os exemplares do Rio Grande do Sul" (UFMG). Both holotypes are from Paraná,
+    # so Taxapad's depository Bzl_blh_icb (UFMG) is corrected to Bzl_crt_ufp.
+    "Graf1996": dict(
+        doi="10.1590/S0101-81751996000300025",
+        title="As espécies de <em>Epelaspis</em> Townes (Ichneumonidae, Hymenoptera) da região Sul do Brasil",
+        records={
+            ("Epelaspis", "renatoi"): ("Paraná", "Rio Grande do Sul"),
+            ("Epelaspis", "ketiae"): ("Paraná",),
+        },
+        types={
+            ("Epelaspis", "renatoi"): dict(
+                institution="DZUP", depository="Bzl_crt_ufp", replaces_depository="Bzl_blh_icb",
+                type_locality="Brazil, Paraná, Curitiba (Capão da Imbuia), 24-30.III.1979, A.F. Kumagai"),
+            ("Epelaspis", "ketiae"): dict(
+                institution="DZUP", depository="Bzl_crt_ufp", replaces_depository="Bzl_blh_icb",
+                type_locality="Brazil, Paraná, Telêmaco Borba, 13.X.1986, PROFAUPAR"),
+        },
+    ),
 }
 
 
@@ -94,6 +115,37 @@ def main():
         print(f"  {genus} {ep} ({sid})")
         for region in ("Brazil", "Brazil-main") + tuple(f"Brazil-{s}" for s in states):
             add_record(cur, sid, region, src, note, apply)
+
+    for (genus, ep), ty in paper.get("types", {}).items():
+        sid = species_id(cur, genus, ep)
+        old = cur.execute("SELECT type_institution, type_locality, original_genus FROM species WHERE id = ?",
+                          (sid,)).fetchone()
+        print(f"  {genus} {ep}: type {ty['institution']}, {ty['type_locality']}")
+        if not apply:
+            continue
+        new = dict(type_institution=ty["institution"], type_locality=ty["type_locality"],
+                   original_genus=old[2])  # NULL when still in its original genus
+        if (old[0], old[1], old[2]) != tuple(new.values()):
+            cur.execute("UPDATE species SET type_institution = ?, type_locality = ?, original_genus = ? WHERE id = ?",
+                        (*new.values(), sid))
+            _log_change(cur, "species", sid, "update",
+                        dict(type_institution=old[0], type_locality=old[1], original_genus=old[2]), new, src, note)
+        cite(cur, "species", sid, src, "original_description")
+        if not cur.execute("SELECT 1 FROM species_combinations WHERE species_id = ?", (sid,)).fetchone():
+            cur.execute("INSERT INTO species_combinations (species_id, genus_name, subgenus_name, notes) "
+                        "VALUES (?, ?, '', ?)", (sid, genus, note))
+            cite(cur, "species_combinations", cur.lastrowid, src)
+        dep = ty.get("depository")
+        if dep:
+            detail = cur.execute("SELECT detail FROM species_type_data WHERE category = 'depository' AND value = ? "
+                                 "LIMIT 1", (dep,)).fetchone()[0]
+            for tid, value in cur.execute("SELECT id, value FROM species_type_data WHERE species_id = ? "
+                                          "AND category = 'depository'", (sid,)).fetchall():
+                if value == ty.get("replaces_depository"):
+                    cur.execute("UPDATE species_type_data SET value = ?, detail = ? WHERE id = ?", (dep, detail, tid))
+                    _log_change(cur, "species_type_data", tid, "update", dict(value=value), dict(value=dep), src,
+                                f"holotype depository per {note}")
+                    cite(cur, "species_type_data", tid, src)
 
     for (genus, ep), hosts in paper.get("hosts", {}).items():
         sid = species_id(cur, genus, ep)

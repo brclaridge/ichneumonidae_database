@@ -117,10 +117,10 @@ def main():
             print(f"  add {GENUS} {ep} {sp['author']}, {YEAR}; holotype female, MUSM")
             sid = None
             if apply:
-                cur.execute("INSERT INTO species (genus_id, epithet, author, year, original_genus, status, source_id, "
+                cur.execute("INSERT INTO species (genus_id, epithet, author, year, status, source_id, "
                             "zoobank_lsid, type_institution, type_locality) "
-                            "VALUES (?, ?, ?, ?, ?, 'valid', ?, ?, 'MUSM', ?)",
-                            (genus_id, ep, sp["author"], YEAR, GENUS, src, sp["lsid"], sp["type_locality"]))
+                            "VALUES (?, ?, ?, ?, 'valid', ?, ?, 'MUSM', ?)",
+                            (genus_id, ep, sp["author"], YEAR, src, sp["lsid"], sp["type_locality"]))
                 sid = cur.lastrowid
                 _log_change(cur, "species", sid, "insert", None,
                             dict(epithet=ep, author=sp["author"], year=YEAR, type_institution="MUSM",

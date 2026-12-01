@@ -98,10 +98,10 @@ def main():
         print(f"  {GENUS} {ep} ({sid}): holotype female, {sp['inst']}")
         if apply:
             if not inst:
-                cur.execute("UPDATE species SET original_genus = ?, type_institution = ?, type_locality = ? "
-                            "WHERE id = ?", (GENUS, sp["inst"], sp["type_locality"], sid))
+                cur.execute("UPDATE species SET type_institution = ?, type_locality = ? "
+                            "WHERE id = ?", (sp["inst"], sp["type_locality"], sid))
                 _log_change(cur, "species", sid, "update", None,
-                            dict(original_genus=GENUS, type_institution=sp["inst"], type_locality=sp["type_locality"]),
+                            dict(type_institution=sp["inst"], type_locality=sp["type_locality"]),
                             src, "type data, Fernandes et al. 2026")
             cite(cur, "species", sid, src, "original_description")
             if not cur.execute("SELECT 1 FROM species_combinations WHERE species_id = ?", (sid,)).fetchone():

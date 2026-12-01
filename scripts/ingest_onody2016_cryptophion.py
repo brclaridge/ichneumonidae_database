@@ -64,10 +64,10 @@ def main():
                       "WHERE g.name = ? AND s.epithet = ?", (GENUS, EPITHET)).fetchone()[0]
     print(f"  {GENUS} {EPITHET} ({sid}): holotype female DCBU 39967")
     if apply:
-        cur.execute("UPDATE species SET original_genus = ?, type_catalog_no = ?, type_locality = ? WHERE id = ?",
-                    (GENUS, "DCBU 39967", TYPE_LOCALITY, sid))
+        cur.execute("UPDATE species SET type_catalog_no = ?, type_locality = ? WHERE id = ?",
+                    ("DCBU 39967", TYPE_LOCALITY, sid))
         _log_change(cur, "species", sid, "update", None,
-                    dict(original_genus=GENUS, type_catalog_no="DCBU 39967", type_locality=TYPE_LOCALITY),
+                    dict(type_catalog_no="DCBU 39967", type_locality=TYPE_LOCALITY),
                     src, "type data, Onody & Penteado-Dias 2016")
         cite(cur, "species", sid, src, "original_description")
         if not cur.execute("SELECT 1 FROM species_combinations WHERE species_id = ?", (sid,)).fetchone():
