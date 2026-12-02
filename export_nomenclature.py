@@ -543,6 +543,19 @@ def export_nomenclature(cur, subfamily_name, out_dir, has_annotations=True,
         """, (g_id,))
         species_rows = cur.fetchall()
 
+        # A genus known only from fossils is left out entirely, not written as
+        # an empty genus (those got genus pages and sidebar rows on the site).
+        # A genus with no valid species at all is still exported.
+        if not species_rows:
+            cur.execute("""
+                SELECT COUNT(*) FROM species s JOIN genera g2 ON g2.id = s.genus_id
+                WHERE g2.name = ? AND g2.subgenus IS ? AND g2.subfamily_id =
+                      (SELECT subfamily_id FROM genera WHERE id = ?)
+                  AND s.status = 'valid' AND s.fossil = 1
+            """, (g_name, g_subgenus, g_id))
+            if cur.fetchone()[0]:
+                continue
+
         species_dict = OrderedDict()
         for s_id, s_epithet, s_author, s_year, s_orig_genus, s_annot, s_notes, s_doi, s_zoobank_lsid in species_rows:
             s_author_str = _format_author_year(s_author, s_year)
