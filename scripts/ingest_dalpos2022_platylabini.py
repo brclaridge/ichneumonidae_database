@@ -21,8 +21,10 @@ Two records the paper rejects are deleted (Brandon, 2026-10-18): A. ornatus in
 Idaho (the specimen is from Iowa) and Cyclolabus carolinensis in Florida
 (Porter's specimens are Neolinycus michaelis). See REJECTED.
 
-Kept as published: "Tropicolabus Heinrich, 1859" and "Cyclolabus Heinrich,
-1836" in the genera key (1959 and 1935 elsewhere); "Figure 43d" cited for a
+Corrected (Brandon, 2026-11-30): the genera key prints "Tropicolabus Heinrich,
+1859" and "Cyclolabus Heinrich, 1836". The terminals read 1959 and 1936 (the
+ichdb genus years) with the printed year in brackets, and the key's notes say
+so. Kept as published: "Figure 43d" cited for a
 propodeum (Fig. 43 is a map); "Postepetiole"; "Ichenumonini" in a caption.
 
     python3 scripts/ingest_dalpos2022_platylabini.py --dry-run
@@ -142,6 +144,8 @@ SKIP = [(r"^Table 1\. Morphological differentiation", r"^Arkansas$")]
 FIXES = {"Arkansas N. michaelis michaelis and confirm": "N. michaelis michaelis and confirm"}  # the table's last cell
 
 KEY_NOTES = "Figure numbers refer to the paper."
+GENERA_KEY_NOTE = (" Two genus dates are misprinted in the paper and corrected here, with the printed year in "
+                   "brackets: Tropicolabus Heinrich, 1859 (for 1959) and Cyclolabus Heinrich, 1836 (for 1936).")
 KEYS = [  # (title, key_type, scope genus or None, leads: (couplet, label, text, next, taxon, link))
     ("Key to the tribes of Ichneumoninae of North America and genera of Platylabini of the south-eastern United "
      "States", "genera", None, [
@@ -178,7 +182,7 @@ KEYS = [  # (title, key_type, scope genus or None, leads: (couplet, label, text,
           "Platylabus Wesmael, 1845", "Platylabus"),
          (601, "-", "Mandibles twisted, appearing unidentate in frontal view; propodeal carinae strong and lamellate "
                     "(Figure 37b); face broad in frontal view, genae strongly inflated (Figure 38b)", None,
-          "Tropicolabus Heinrich, 1859", "Tropicolabus"),
+          "Tropicolabus Heinrich, 1959 [printed 1859]", "Tropicolabus"),
          (7, "7", "Propodeum with rough reticulate-cellular sculpture, carinae of propodeal areas indistinct, sinuate "
                   "(Figure 7a); middle field of face strongly protruding (Figure 7c); gastrocoeli transverse and "
                   "rather distinct; in females tergites 6 and 7 retracted under the 5th tergite (Figure 7c)", None,
@@ -187,7 +191,7 @@ KEYS = [  # (title, key_type, scope genus or None, leads: (couplet, label, text,
                     "(Figures 13e, 15d, 20b); gastrocoeli either distinct or subobsolete (Figures 13e, 15d); apical "
                     "tergites of females not retracted (Figures 13b, 5b)", 8, None, None),
          (8, "8", "Gastrocoeli strongly impressed; thyridia larger than the space between them (Figure 13e)", None,
-          "Cyclolabus Heinrich, 1836", "Cyclolabus"),
+          "Cyclolabus Heinrich, 1936 [printed 1836]", "Cyclolabus"),
          (801, "-", "Gastrocoeli superficial; thyridia indistinct or at most as large as the space between them "
                     "(Figures 15d, 20b)", 9, None, None),
          (9, "9", "Gastrocoeli represented by a narrow and superficial, oblique, longitudinal depression, bearing some "
@@ -439,7 +443,7 @@ def add_keys(cur, src, apply):
             cur.execute("""INSERT INTO identification_keys (source_id, title, key_type, scope_rank, scope_subfamily_id,
                                                             scope_tribe_id, scope_region, num_couplets, notes)
                            VALUES (?, ?, ?, 'tribe', ?, ?, 'North America', ?, ?)""",
-                        (src, title, key_type, subfamily_id, tribe_id, len(leads) // 2, KEY_NOTES))
+                        (src, title, key_type, subfamily_id, tribe_id, len(leads) // 2, KEY_NOTES + GENERA_KEY_NOTE))
         key_id = cur.lastrowid
         for order, (number, label, text, nxt, taxon, link) in enumerate(leads):
             gid = genus_id(cur, link) if isinstance(link, str) else None
