@@ -60,13 +60,13 @@ from pathlib import Path
 
 # Resolve symlinks to get the real script location
 SCRIPT_DIR = Path(__file__).resolve().parent
-DB_PATH = SCRIPT_DIR / "data" / "ichneumonidae.db"
 
 # Add scripts/ to path for shared modules
 sys.path.insert(0, str(SCRIPT_DIR / "scripts"))
 from reclassify import (move_genus as _move_genus, move_species as _move_species,
                          promote_tribe as _promote_tribe, demote_subfamily as _demote_subfamily,
                          merge_tribes as _merge_tribes, get_recent_changes)
+from db import connect as connect_db, DB_PATH
 
 
 def get_connection():
@@ -74,7 +74,7 @@ def get_connection():
         print(f"Database not found at {DB_PATH}")
         print("Run: python scripts/import_all.py to create it")
         sys.exit(1)
-    return sqlite3.connect(DB_PATH)
+    return connect_db()
 
 
 def cmd_search(query, limit=20):

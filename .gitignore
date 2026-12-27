@@ -2,4 +2,21 @@ __pycache__/
 *.pyc
 data/*.db
 data/*.db.bak
+data/*.db.bak-*
 data/*.db.pre_migration
+data/*.db-shm
+data/*.db-wal
+
+# Stray empty DB at repo root (real DB lives in data/)
+/ichneumonidae.db
+
+# Large source documents and downloaded datasets
+IFoNA_Cryptinae.pdf
+dwca-SNIB-P021-v1.18/
+
+# Scraper / extraction caches
+data/pensoft_cache/
+data/townes_chunks.json
+
+# Rebuildable from ~/Taxapad-2016 via scripts/taxapad_build_db.py
+data_taxapad/taxapad.sqlite

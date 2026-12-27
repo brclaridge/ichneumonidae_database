@@ -2,12 +2,17 @@
 # Launch Ichneumonidae Database web app and open in browser
 
 PROJECT_DIR="$(dirname "$(readlink -f "$0")")"
-PORT=5000
+PORT=5001
 URL="http://localhost:$PORT"
 
-# Kill any existing instance on this port
+# Kill any existing instance of THIS app on the port (not unrelated services)
 if lsof -ti :$PORT >/dev/null 2>&1; then
-    kill $(lsof -ti :$PORT) 2>/dev/null
+    for pid in $(lsof -ti :$PORT); do
+        cmdline=$(ps -p "$pid" -o args= 2>/dev/null)
+        if echo "$cmdline" | grep -q "admin_app.py"; then
+            kill "$pid" 2>/dev/null
+        fi
+    done
     sleep 1
 fi
 
