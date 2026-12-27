@@ -180,6 +180,43 @@ BOLIVIA = [
     "Beni", "Chuquisaca", "Cochabamba", "La Paz", "Oruro", "Pando", "Potosí", "Santa Cruz", "Tarija",
 ]
 
+# The 10 provinces and 3 provincial comarcas.
+PANAMA = [
+    "Bocas del Toro", "Chiriquí", "Coclé", "Colón", "Darién", "Herrera", "Los Santos", "Panamá",
+    "Panamá Oeste", "Veraguas", "Emberá-Wounaan", "Guna Yala", "Ngäbe-Buglé",
+]
+
+# The 18 departments.
+HONDURAS = [
+    "Atlántida", "Choluteca", "Colón", "Comayagua", "Copán", "Cortés", "El Paraíso", "Francisco Morazán",
+    "Gracias a Dios", "Intibucá", "Islas de la Bahía", "La Paz", "Lempira", "Ocotepeque", "Olancho",
+    "Santa Bárbara", "Valle", "Yoro",
+]
+
+# The 15 departments and 2 autonomous regions.
+NICARAGUA = [
+    "Boaco", "Carazo", "Chinandega", "Chontales", "Estelí", "Granada", "Jinotega", "León", "Madriz",
+    "Managua", "Masaya", "Matagalpa", "Nueva Segovia", "Río San Juan", "Rivas",
+    "North Caribbean Coast", "South Caribbean Coast",
+]
+
+# The 6 districts.
+BELIZE = ["Belize", "Cayo", "Corozal", "Orange Walk", "Stann Creek", "Toledo"]
+
+# The 10 districts.
+SURINAME = [
+    "Brokopondo", "Commewijne", "Coronie", "Marowijne", "Nickerie", "Para", "Paramaribo", "Saramacca",
+    "Sipaliwini", "Wanica",
+]
+
+# The 23 provinces and the capital.
+ARGENTINA = [
+    "Buenos Aires", "Buenos Aires City", "Catamarca", "Chaco", "Chubut", "Córdoba", "Corrientes",
+    "Entre Ríos", "Formosa", "Jujuy", "La Pampa", "La Rioja", "Mendoza", "Misiones", "Neuquén",
+    "Río Negro", "Salta", "San Juan", "San Luis", "Santa Cruz", "Santa Fe", "Santiago del Estero",
+    "Tierra del Fuego", "Tucumán",
+]
+
 # parent region name -> subdivisions. Taiwan's counties hang off the existing
 # "China-Taiwan" row, matching how "Taiwan-Nantou County" is already filed.
 PLAN = [
@@ -202,6 +239,12 @@ PLAN = [
     ("Colombia", "Colombia", COLOMBIA),
     ("Costa Rica", "Costa Rica", COSTA_RICA),
     ("Bolivia", "Bolivia", BOLIVIA),
+    ("Panama", "Panama", PANAMA),
+    ("Honduras", "Honduras", HONDURAS),
+    ("Nicaragua", "Nicaragua", NICARAGUA),
+    ("Belize", "Belize", BELIZE),
+    ("Suriname", "Suriname", SURINAME),
+    ("Argentina", "Argentina", ARGENTINA),
 ]
 
 

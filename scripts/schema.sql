@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS sources (
     volume TEXT,
     pages TEXT,
     doi TEXT,
+    zotero_key TEXT,  -- Zotero item key; used to build an outbound link on IoNA
     notes TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -59,8 +60,10 @@ CREATE TABLE IF NOT EXISTS genera (
     year INTEGER,
     type_species_id INTEGER,  -- Will be set after species are imported
     annotations TEXT,  -- JSON array: ["fossil", "homonym", etc.]
+    status TEXT DEFAULT 'valid',  -- 'valid', 'stub'
     source_id INTEGER REFERENCES sources(id),
     notes TEXT,
+    zoobank_lsid TEXT,  -- ICZN LSID: "urn:lsid:zoobank.org:act:UUID"
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(name, subgenus)
@@ -77,6 +80,11 @@ CREATE TABLE IF NOT EXISTS species (
     annotations TEXT,  -- JSON array: ["fossil", "nomen nudum", etc.]
     source_id INTEGER REFERENCES sources(id),
     notes TEXT,
+    zoobank_lsid TEXT,  -- ICZN LSID: "urn:lsid:zoobank.org:act:UUID"
+    type_institution TEXT,  -- e.g. "USNM", "BMNH" — from GBIF holotype record
+    type_catalog_no  TEXT,  -- collectionCode + catalogNumber from GBIF
+    type_locality    TEXT,  -- verbatim type locality string from GBIF
+    phenology        TEXT,  -- JSON 12-slot count array [jan,...,dec] from GBIF occurrences
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(genus_id, epithet)
@@ -110,7 +118,7 @@ CREATE TABLE IF NOT EXISTS genus_synonyms (
     annotations TEXT,  -- JSON array: ["homonym", "nomen nudum", etc.]
     source_id INTEGER REFERENCES sources(id),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(valid_genus_id, synonym_name)
+    UNIQUE(valid_genus_id, synonym_name, author, year, annotations)
 );
 
 CREATE TABLE IF NOT EXISTS species_synonyms (
@@ -119,11 +127,11 @@ CREATE TABLE IF NOT EXISTS species_synonyms (
     synonym_epithet TEXT NOT NULL,
     author TEXT,
     year INTEGER,
-    original_genus TEXT,
+    original_genus TEXT NOT NULL DEFAULT '',
     annotations TEXT,  -- JSON array
     source_id INTEGER REFERENCES sources(id),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(valid_species_id, synonym_epithet, author)
+    UNIQUE(valid_species_id, synonym_epithet, author, year, original_genus, annotations)
 );
 
 CREATE TABLE IF NOT EXISTS subspecies_synonyms (
@@ -132,10 +140,11 @@ CREATE TABLE IF NOT EXISTS subspecies_synonyms (
     synonym_epithet TEXT NOT NULL,
     author TEXT,
     year INTEGER,
-    original_genus TEXT,
+    original_genus TEXT NOT NULL DEFAULT '',
     annotations TEXT,
     source_id INTEGER REFERENCES sources(id),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(valid_subspecies_id, synonym_epithet, author, year, original_genus, annotations)
 );
 
 -- ============================================
@@ -167,9 +176,10 @@ CREATE TABLE IF NOT EXISTS host_taxa (
     family TEXT,
     genus TEXT,
     species TEXT,
+    subspecies TEXT,
     plant_host TEXT,  -- If host was on specific plant
     notes TEXT,
-    UNIQUE(family, genus, species, plant_host)
+    UNIQUE(family, genus, species, subspecies, plant_host)
 );
 
 CREATE TABLE IF NOT EXISTS host_records (
@@ -233,6 +243,130 @@ CREATE TABLE IF NOT EXISTS taxonomic_changes (
 );
 
 -- ============================================
+-- PENSOFT ARTICLE TRACKING
+-- ============================================
+CREATE TABLE IF NOT EXISTS pensoft_articles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pensoft_id INTEGER NOT NULL,
+    journal TEXT NOT NULL,          -- 'zookeys', 'jhr', 'dez', 'zse'
+    doi TEXT,
+    title TEXT,
+    authors TEXT,
+    year INTEGER,
+    volume TEXT,
+    pages TEXT,
+    has_ichneumonidae INTEGER DEFAULT 0,
+    has_keys INTEGER DEFAULT 0,
+    has_treatments INTEGER DEFAULT 0,
+    has_figures INTEGER DEFAULT 0,
+    xml_cached INTEGER DEFAULT 0,
+    source_id INTEGER REFERENCES sources(id),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(journal, pensoft_id)
+);
+
+-- ============================================
+-- IDENTIFICATION KEYS
+-- ============================================
+CREATE TABLE IF NOT EXISTS identification_keys (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_id INTEGER REFERENCES sources(id),
+    pensoft_article_id INTEGER REFERENCES pensoft_articles(id),
+    title TEXT,
+    key_type TEXT,                  -- 'species', 'genera', 'subfamilies'
+    scope_rank TEXT,                -- 'subfamily', 'tribe', 'genus'
+    scope_subfamily_id INTEGER REFERENCES subfamilies(id),
+    scope_tribe_id INTEGER REFERENCES tribes(id),
+    scope_genus_id INTEGER REFERENCES genera(id),
+    scope_region TEXT,
+    num_couplets INTEGER DEFAULT 0,
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(source_id, title)
+);
+
+-- ============================================
+-- KEY COUPLETS (one row per lead)
+-- ============================================
+CREATE TABLE IF NOT EXISTS key_couplets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key_id INTEGER NOT NULL REFERENCES identification_keys(id),
+    couplet_number INTEGER NOT NULL,
+    lead_label TEXT,                -- '1', '–', 'a', 'b', etc.
+    character_text TEXT,
+    result_type TEXT,               -- 'couplet' or 'taxon'
+    result_couplet INTEGER,         -- next couplet number if result_type='couplet'
+    result_taxon_name TEXT,         -- verbatim taxon name if result_type='taxon'
+    result_species_id INTEGER REFERENCES species(id),
+    result_genus_id INTEGER REFERENCES genera(id),
+    figure_refs TEXT,               -- JSON array of figure references
+    sort_order INTEGER DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ============================================
+-- MULTI-SOURCE TRACKING (many-to-many)
+-- ============================================
+CREATE TABLE IF NOT EXISTS record_sources (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    table_name TEXT NOT NULL,     -- 'distributions', 'host_records', etc.
+    record_id INTEGER NOT NULL,
+    source_id INTEGER NOT NULL REFERENCES sources(id),
+    role TEXT DEFAULT 'primary',  -- 'primary', 'confirming', 'correcting'
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(table_name, record_id, source_id)
+);
+
+-- ============================================
+-- PENSOFT FIGURES
+-- ============================================
+CREATE TABLE IF NOT EXISTS pensoft_figures (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pensoft_article_id INTEGER NOT NULL REFERENCES pensoft_articles(id),
+    figure_label TEXT,
+    caption TEXT,
+    image_url TEXT,
+    linked_species_id INTEGER REFERENCES species(id),
+    linked_genus_id INTEGER REFERENCES genera(id),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ============================================
+-- PENSOFT TREATMENTS (structured extraction)
+-- ============================================
+CREATE TABLE IF NOT EXISTS pensoft_treatments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pensoft_article_id INTEGER NOT NULL REFERENCES pensoft_articles(id),
+    treatment_type TEXT,          -- 'new_species', 'redescription', 'new_combination'
+    genus_name TEXT,
+    species_epithet TEXT,
+    author TEXT,
+    year INTEGER,
+    linked_species_id INTEGER REFERENCES species(id),
+    linked_genus_id INTEGER REFERENCES genera(id),
+    diagnosis TEXT,
+    type_locality TEXT,
+    material_examined TEXT,
+    biology_text TEXT,
+    distribution_text TEXT,
+    etymology TEXT,
+    remarks TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(pensoft_article_id, genus_name, species_epithet)
+);
+
+-- ============================================
+-- SOURCE ↔ SUBFAMILY ASSOCIATIONS
+-- ============================================
+CREATE TABLE IF NOT EXISTS source_subfamilies (
+    source_id INTEGER REFERENCES sources(id),
+    subfamily_id INTEGER REFERENCES subfamilies(id),
+    origin TEXT DEFAULT 'manual',  -- 'auto', 'tag', 'manual'
+    PRIMARY KEY (source_id, subfamily_id)
+);
+
+-- ============================================
 -- INDEXES for performance
 -- ============================================
 CREATE INDEX IF NOT EXISTS idx_genera_name ON genera(name);
@@ -245,6 +379,20 @@ CREATE INDEX IF NOT EXISTS idx_host_records_parasitoid ON host_records(parasitoi
 CREATE INDEX IF NOT EXISTS idx_host_records_host ON host_records(host_id);
 CREATE INDEX IF NOT EXISTS idx_genera_subfamily ON genera(subfamily_id);
 CREATE INDEX IF NOT EXISTS idx_taxonomic_changes_type ON taxonomic_changes(change_type);
+CREATE INDEX IF NOT EXISTS idx_pensoft_articles_journal ON pensoft_articles(journal);
+CREATE INDEX IF NOT EXISTS idx_pensoft_articles_ichneumonidae ON pensoft_articles(has_ichneumonidae);
+CREATE INDEX IF NOT EXISTS idx_identification_keys_source ON identification_keys(source_id);
+CREATE INDEX IF NOT EXISTS idx_identification_keys_genus ON identification_keys(scope_genus_id);
+CREATE INDEX IF NOT EXISTS idx_identification_keys_subfamily ON identification_keys(scope_subfamily_id);
+CREATE INDEX IF NOT EXISTS idx_key_couplets_key ON key_couplets(key_id);
+CREATE INDEX IF NOT EXISTS idx_key_couplets_species ON key_couplets(result_species_id);
+CREATE INDEX IF NOT EXISTS idx_key_couplets_genus ON key_couplets(result_genus_id);
+CREATE INDEX IF NOT EXISTS idx_record_sources_table_record ON record_sources(table_name, record_id);
+CREATE INDEX IF NOT EXISTS idx_record_sources_source ON record_sources(source_id);
+CREATE INDEX IF NOT EXISTS idx_pensoft_figures_article ON pensoft_figures(pensoft_article_id);
+CREATE INDEX IF NOT EXISTS idx_pensoft_figures_species ON pensoft_figures(linked_species_id);
+CREATE INDEX IF NOT EXISTS idx_pensoft_treatments_article ON pensoft_treatments(pensoft_article_id);
+CREATE INDEX IF NOT EXISTS idx_pensoft_treatments_species ON pensoft_treatments(linked_species_id);
 
 -- ============================================
 -- VIEWS for convenience

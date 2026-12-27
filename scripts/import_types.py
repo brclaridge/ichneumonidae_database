@@ -9,9 +9,11 @@ Ichneumonidae-GenusName
 
 import sqlite3
 import re
+import sys
 from pathlib import Path
 
-DB_PATH = Path(__file__).parent.parent / "data" / "ichneumonidae.db"
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from db import connect as connect_db, DB_PATH
 
 
 def parse_type_species(species_str):
@@ -124,8 +126,6 @@ def import_types(filepath, conn):
 
 
 def main():
-    import sys
-
     if len(sys.argv) < 2:
         print("Usage: import_types.py <typeof_file.txt>")
         sys.exit(1)
@@ -135,7 +135,7 @@ def main():
         print(f"File not found: {filepath}")
         sys.exit(1)
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = connect_db()
 
     print(f"Importing type designations from: {filepath}")
     stats = import_types(filepath, conn)

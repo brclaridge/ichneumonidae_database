@@ -4,9 +4,11 @@ Initialize the Ichneumonidae database with the schema.
 """
 
 import sqlite3
+import sys
 from pathlib import Path
 
-DB_PATH = Path(__file__).parent.parent / "data" / "ichneumonidae.db"
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from db import connect as connect_db, DB_PATH
 SCHEMA_PATH = Path(__file__).parent / "schema.sql"
 
 
@@ -16,7 +18,7 @@ def init_database():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     # Connect and create tables (drop existing tables first for clean rebuild)
-    conn = sqlite3.connect(DB_PATH)
+    conn = connect_db()
 
     # Drop all existing tables
     cursor = conn.cursor()

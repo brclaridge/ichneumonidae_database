@@ -6,9 +6,11 @@ Import distribution data from the JSON file into the database.
 import sqlite3
 import json
 import re
+import sys
 from pathlib import Path
 
-DB_PATH = Path(__file__).parent.parent / "data" / "ichneumonidae.db"
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from db import connect as connect_db, DB_PATH
 
 
 def get_or_create_region(cursor, region_name, source_id):
@@ -207,8 +209,6 @@ def import_distribution(filepath, conn):
 
 
 def main():
-    import sys
-
     if len(sys.argv) < 2:
         print("Usage: import_distribution.py <distribution.json>")
         sys.exit(1)
@@ -218,7 +218,7 @@ def main():
         print(f"File not found: {filepath}")
         sys.exit(1)
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = connect_db()
 
     print(f"Importing distribution from: {filepath}")
     stats = import_distribution(filepath, conn)

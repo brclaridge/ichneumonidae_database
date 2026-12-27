@@ -131,11 +131,13 @@ def to_markdown(lines, labels, strict=False, bare=()):
 
 
 def sections(pdf, headings, running_head, labels, lead=None, strict=False, bare=(),
-             caption=r"(FIGURE|Figure) \d+\.", skip=(), columns=None):
+             caption=r"(FIGURE|Figure) \d+\.", skip=(), columns=None, from_page=1):
     """{heading: markdown} for each heading, running to the next heading in `headings`.
-    Headings with no text of their own (end markers) are left out."""
+    Headings with no text of their own (end markers) are left out. `from_page` passes over
+    earlier PDF pages, for a paper whose tables print the headings before the treatments."""
     layout = pdf_text(pdf, layout=True, columns=columns)
-    lines = restore_hyphens(pdf_text(pdf, columns=columns), layout).splitlines()
+    text = "\f".join(pdf_text(pdf, columns=columns).split("\f")[from_page - 1:])
+    lines = restore_hyphens(text, layout).splitlines()
     starts = {}
     for i, l in enumerate(lines):   # first occurrence: a heading may recur in a closing checklist
         if l.strip() in headings:

@@ -10,7 +10,8 @@ import sqlite3
 import sys
 from pathlib import Path
 
-DB_PATH = Path(__file__).parent.parent / "data" / "ichneumonidae.db"
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from db import connect as connect_db, DB_PATH
 
 
 def migrate(db_path=DB_PATH):
@@ -18,8 +19,7 @@ def migrate(db_path=DB_PATH):
         print(f"Database not found: {db_path}")
         sys.exit(1)
 
-    conn = sqlite3.connect(db_path)
-    conn.execute("PRAGMA foreign_keys = ON")
+    conn = connect_db(db_path=db_path)
     cur = conn.cursor()
 
     # --- Step 1: Add subfamily_id column to genera ---

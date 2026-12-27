@@ -4,10 +4,14 @@ Master import script - imports all Taxapad data into the database.
 """
 
 import sqlite3
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from db import connect as connect_db, DB_PATH
+
 # Import the individual import functions
-from init_db import init_database, DB_PATH
+from init_db import init_database
 from import_nomenclature import import_nomenclature
 from import_distribution import import_distribution
 from import_hosts import import_hosts
@@ -26,7 +30,7 @@ def main():
     print("\n[1/5] Initializing database...")
     init_database()
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = connect_db()
 
     # Step 2: Import nomenclature
     nomenclature_file = DATA_DIR / "ichneumonidae_nomenclature.txt"

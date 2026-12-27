@@ -174,18 +174,22 @@ def promote_tribe(conn, tribe_id, sf_author, sf_year, source_id, notes=None):
 
     # Derive subfamily name: tribe ending -INI -> subfamily ending -INAE
     # e.g., PHYGADEUONTINI -> PHYGADEUONTINAE
-    sf_name = tribe_name
-    if sf_name.upper().endswith("INI"):
-        sf_name = sf_name[:-1] + "NAE"  # -INI -> -INAE
-    elif sf_name.upper().endswith("INI"):
+    sf_name = tribe_name.upper()
+    if sf_name.endswith("INI"):
         sf_name = sf_name[:-3] + "INAE"
 
-    # Create the new subfamily
-    cur.execute("""
-        INSERT INTO subfamilies (name, author, year, source_id)
-        VALUES (?, ?, ?, ?)
-    """, (sf_name.upper(), sf_author, sf_year, source_id))
-    new_sf_id = cur.lastrowid
+    # Reuse an existing subfamily with this name if one exists, otherwise create.
+    existing = cur.execute(
+        "SELECT id FROM subfamilies WHERE UPPER(name) = ?", (sf_name,)
+    ).fetchone()
+    if existing:
+        new_sf_id = existing[0]
+    else:
+        cur.execute("""
+            INSERT INTO subfamilies (name, author, year, source_id)
+            VALUES (?, ?, ?, ?)
+        """, (sf_name, sf_author, sf_year, source_id))
+        new_sf_id = cur.lastrowid
 
     # Get all genera under this tribe
     cur.execute("SELECT id, name FROM genera WHERE tribe_id = ?", (tribe_id,))

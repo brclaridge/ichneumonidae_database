@@ -33,11 +33,12 @@ import pdf_treatments
 MODEL = "claude-opus-5-5 (text layer of the PDF, cleaned)"
 OD_ROLE = "original_description"
 ZENODO = "https://zenodo.org/records/{}/files/figure.png"
-LABELS = ("Diagnosis", "Etymology", "Type material", "Material examined", "Holotype", "Paratypes", "Paratype",
-          "Neotype (here designated)", "Lectotype", "Other material", "Description", "Redescription", "Female",
+LABELS = ("Diagnosis", "Differential diagnosis", "Biology", "Etymology", "Type material", "Material examined", "Holotype", "Paratypes", "Paratype",
+          "Neotype (here designated)", "Neotype", "Lectotype", "Other material", "Description", "Redescription", "Female",
           "Females", "Male", "Males", "Remarks", "Remark", "Distribution records", "Distribution", "Variation",
           "Comments", "Nomenclature", "Type species", "Sex", "Body length", "Measurements", "Measurement", "Head",
-          "Mesosoma", "Metasoma", "Color", "Colour", "Size", "Body", "Wings", "Legs")
+          "Mesosoma", "Metasoma", "Color", "Colour", "Size", "Body", "Wings", "Legs", "Specimens examined",
+          "Specimen examined", "Host", "Host foodplant", "DNA barcode", "Phenology", "Ecology")
 
 
 def cite(cur, table, record_id, src, role="primary"):
@@ -61,7 +62,8 @@ def treatments(paper):
     headings = [paper["genus_heading"]] + [s["heading"] for s in paper["species"]] + list(paper["end_headings"])
     found = pdf_treatments.sections(paper["pdf"], headings, paper["running_head"] + r"|^\d{1,3}$", LABELS,
                                     lead=r"^urn:lsid|^Figs?\.? \d|^Fig\. \d", strict=True,
-                                    caption=r"(Fig|Table) \d+\.")
+                                    caption=paper.get("caption", r"(Fig|Table) \d+\."),
+                                    from_page=paper.get("from_page", 1))
     fixes = paper.get("text_fixes", {})
     out = {}
     for heading, md in found.items():
@@ -77,6 +79,8 @@ def page_ranges(paper):
     headings = [paper["genus_heading"]] + [s["heading"] for s in paper["species"]] + list(paper["end_headings"])
     starts = {}
     for n, page in enumerate(pages):
+        if n + 1 < paper.get("from_page", 1):
+            continue
         for line in page.splitlines():
             if line.strip() in headings:
                 starts.setdefault(line.strip(), n)
@@ -104,11 +108,18 @@ def parse_key(paper, key):
     a = next(n for n, l in enumerate(lines) if l.strip().startswith(key.get("after", key["start"])))
     i = next(n for n, l in enumerate(lines[a:], a) if l.strip().startswith(key["start"]))
     j = next(n for n, l in enumerate(lines[i + 1:], i + 1) if re.match(key["end"], l.strip()))
-    body = [l.strip() for l in lines[i + 1:j]]
+    body, in_caption = [], False
+    for l in (l.strip() for l in lines[i + 1:j]):     # a plate caption at a page foot runs to the page number
+        if re.match(paper.get("caption", r"(Fig|Table) \d+\."), l):
+            in_caption = True
+        elif in_caption and re.fullmatch(r"\d{1,3}", l):
+            in_caption = False
+        if not in_caption:
+            body.append(l)
     body = [l for l in body if l and not re.search(paper["running_head"], l) and not re.fullmatch(r"\d{1,3}", l)]
     leads = []
     for l in body:
-        if re.match(r"^\d+\.\s", l) or re.match(r"^[–−]\s", l):
+        if re.match(r"^\d+\.\s", l) or re.match(r"^[–−‒]\s", l):
             leads.append(l)
         elif leads:
             leads[-1] += ("" if leads[-1].endswith("-") and not leads[-1].endswith(" -") else " ") + l
@@ -120,17 +131,21 @@ def parse_key(paper, key):
             number, label, rest = current, str(current), m.group(2)
         else:
             number, label, rest = current * 100 + 1, "–", l[1:].strip()
-        parts = [p.strip(" .") for p in re.split(r"\s*(?:\.\s*){3,}\s*", rest) if p.strip(" .")]
+        parts = [p.strip(" .") for p in re.split(r"\s*(?:(?:\.\s*){3,}|(?:…\s*)+)\s*", rest) if p.strip(" .")]
         lead_text, result = " ".join(parts[:-1]), parts[-1]
+        note = re.search(r"\s*(\[[^\]]*\])$", result)     # an editorial aside printed after the result
+        if note:
+            result = result[:note.start()]
         lead_text = re.sub(r"(\d)– (\d)", r"\1–\2", lead_text)
         for wrong, right in paper.get("text_fixes", {}).items():
             lead_text = lead_text.replace(wrong, right)
-        if result.endswith(" nov"):
+        if result.endswith((" nov", " rev")):
             result += "."
+        lead_text += "." + (" " + note.group(1) if note else "")
         if re.fullmatch(r"\d+", result):
-            out.append((number, label, lead_text + ".", int(result), None))
+            out.append((number, label, lead_text, int(result), None))
         else:
-            out.append((number, label, lead_text + ".", None, result))
+            out.append((number, label, lead_text, None, result))
     return out
 
 
@@ -151,6 +166,11 @@ def update_source(cur, paper, apply):
     fields = paper["source"]
     row = cur.execute(f"SELECT id, {', '.join(fields)} FROM sources WHERE citation_key = ?",
                       (paper["source_key"],)).fetchone()
+    if not row:     # a paper newer than the ZooBank import; a dry run rolls the row back
+        print(f"  new source {paper['source_key']}")
+        cur.execute(f"INSERT INTO sources (citation_key, {', '.join(fields)}) VALUES (?{', ?' * len(fields)})",
+                    [paper["source_key"]] + list(fields.values()))
+        return cur.lastrowid
     src, old = row[0], dict(zip(fields, row[1:]))
     changed = {k: v for k, v in fields.items() if old[k] != v}
     if changed:
@@ -265,12 +285,18 @@ def do_species(cur, paper, texts, src, apply):
 def do_genus(cur, paper, texts, src, apply):
     genus_id = cur.execute("SELECT id FROM genera WHERE name = ? AND subgenus IS NULL",
                            (paper["genus"],)).fetchone()[0]
+    if not texts.get(paper["genus_heading"], "").strip():     # a bare genus heading with no diagnosis under it
+        return genus_id
     add_treatment(cur, paper, "genus", genus_id, None, paper["genus"], paper["genus_author"],
                   texts[paper["genus_heading"]], page_ranges(paper)[paper["genus_heading"]], src, apply)
     return genus_id
 
 
 def do_figures(cur, paper, genus_id, src, apply):
+    if not paper.get("figures"):
+        # No Zenodo deposit: the figures are cropped from the PDF and added to the site JSON by hand.
+        # A pensoft_articles row here would make the export drop those hand-added figures.
+        return
     doi = paper["source"]["doi"]
     row = cur.execute("SELECT title, authors, year, volume, pages FROM sources WHERE id = ?", (src,)).fetchone()
     found = cur.execute("SELECT id FROM pensoft_articles WHERE doi = ?", (doi,)).fetchone()
@@ -368,6 +394,34 @@ def do_transfers(cur, conn, paper, src, apply):
         add_records(cur, sid, t.get("regions", ()), src, paper["note"], apply)
 
 
+def do_hosts(cur, paper, src, apply):
+    """{epithet: [(family, genus, species, plant_host, note)]}, filed against existing host_taxa where they exist."""
+    for epithet, hosts in paper.get("hosts", {}).items():
+        sid = species_id(cur, paper["genus"], epithet)
+        for family, hgenus, hspecies, plant, hnote in hosts:
+            hid = cur.execute("SELECT id FROM host_taxa WHERE genus = ? AND species IS ? AND plant_host IS ? "
+                              "AND subspecies IS NULL", (hgenus, hspecies, plant)).fetchone()
+            if hid and cur.execute("SELECT 1 FROM host_records WHERE parasitoid_species_id = ? AND host_id = ?",
+                                   (sid, hid[0])).fetchone():
+                continue
+            print(f"  host of {paper['genus']} {epithet}: {hgenus} {hspecies or 'sp.'} ({family})"
+                  + (f" on {plant}" if plant else ""))
+            if not apply:
+                continue
+            if hid:
+                hid = hid[0]
+            else:
+                cur.execute("INSERT INTO host_taxa (family, genus, species, plant_host) VALUES (?, ?, ?, ?)",
+                            (family, hgenus, hspecies, plant))
+                hid = cur.lastrowid
+            cur.execute("INSERT INTO host_records (parasitoid_species_id, host_id, source_id, notes) "
+                        "VALUES (?, ?, ?, ?)", (sid, hid, src, hnote))
+            rec = cur.lastrowid
+            cite(cur, "host_records", rec, src)
+            _log_change(cur, "host_records", rec, "insert", None,
+                        dict(parasitoid_species_id=sid, host=f"{hgenus} {hspecies or 'sp.'}"), src, paper["note"])
+
+
 def run(paper):
     ap = argparse.ArgumentParser(description=paper["title"])
     g = ap.add_mutually_exclusive_group(required=True)
@@ -393,10 +447,15 @@ def run(paper):
     try:
         src = update_source(cur, paper, args.apply)
         do_transfers(cur, conn, paper, src, args.apply)
+        if paper.get("before"):    # nomenclatural acts the species need first; a dry run sees them, then rolls back
+            paper["before"](cur, src, args.apply)
         do_species(cur, paper, texts, src, args.apply)
         genus_id = do_genus(cur, paper, texts, src, args.apply)
         do_figures(cur, paper, genus_id, src, args.apply)
         do_keys(cur, paper, genus_id, src, args.apply)
+        do_hosts(cur, paper, src, args.apply)
+        if paper.get("extra"):     # paper-specific writes, e.g. a key the parser cannot read
+            paper["extra"](cur, src, genus_id, args.apply)
         if args.apply:
             conn.commit()
             print("Applied.")

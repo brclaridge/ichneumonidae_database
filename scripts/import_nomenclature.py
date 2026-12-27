@@ -6,9 +6,11 @@ Import Taxapad nomenclature data into the database.
 import sqlite3
 import re
 import json
+import sys
 from pathlib import Path
 
-DB_PATH = Path(__file__).parent.parent / "data" / "ichneumonidae.db"
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from db import connect as connect_db, DB_PATH
 
 
 def get_indentation(line):
@@ -16,11 +18,17 @@ def get_indentation(line):
     return len(line) - len(line.lstrip(' '))
 
 
-def parse_annotations(text):
+def parse_annotations(text, extract_fossil=True):
     """Extract annotations like [homonym], [infra-subspecies] from text."""
     annotations = re.findall(r'\[([^\]]+)\]', text)
+    
+    # Extract fossil marker if requested
+    fossil = False
+    if extract_fossil and '[fossil]' in text:
+        fossil = True
+    
     clean_text = re.sub(r'\s*\[[^\]]+\]', '', text).strip()
-    return clean_text, annotations
+    return clean_text, annotations, fossil
 
 
 def parse_author_year(author_str):
@@ -33,6 +41,13 @@ def parse_author_year(author_str):
     return author_str.strip(), None
 
 
+# An author surname may begin with a lowercase nobiliary particle -- "de Santis",
+# "van Achterberg", "dos Santos".  Without this the particle gets swallowed into
+# the name and ends up stored as the epithet.
+PARTICLE = r"(?:d[aeiou]|del|della|van|von|der|den|du|dos|das|le|la|di|ten|ter|el)"
+AUTHOR = r"(?:" + PARTICLE + r"\s+)?[A-Z].*"
+
+
 def parse_author_citation(text):
     """
     Parse author citation from a name string.
@@ -40,8 +55,10 @@ def parse_author_citation(text):
     """
     text = text.strip()
 
-    # Check for original combination: name (Author,Year) (OriginalGenus)
-    match = re.match(r'^(.+?)\s+\(([^,]+),(\d{4})\)\s+\(([^)]+)\)$', text)
+    # Original combination: name (Author,Year) (OriginalGenus).  The author may
+    # itself contain commas -- "(Townes, Momoi & Townes,1965)" -- so match it
+    # non-greedily up to the ",YYYY)" rather than excluding commas outright.
+    match = re.match(r'^(.+?)\s+\((.+?),(\d{4})\)\s+\(([^)]+)\)$', text)
     if match:
         name = match.group(1).strip()
         author = match.group(2).strip()
@@ -49,15 +66,39 @@ def parse_author_citation(text):
         original_genus = match.group(4).strip()
         return name, author, year, original_genus
 
-    # Check for simple: name Author,Year
-    match = re.match(r'^(.+?)\s+([A-Z][^,]*),(\d{4})$', text)
+    # Original combination with no original genus given: name (Author,Year)
+    match = re.match(r'^(.+?)\s+\((.+?),(\d{4})\)$', text)
+    if match:
+        return match.group(1).strip(), match.group(2).strip(), int(match.group(3)), ''
+
+    # Simple: name Author,Year
+    match = re.match(r'^(.+?)\s+(' + AUTHOR + r'),(\d{4})$', text)
     if match:
         name = match.group(1).strip()
         author = match.group(2).strip()
         year = int(match.group(3))
-        return name, author, year, None
+        return name, author, year, ''
 
-    return text, None, None, None
+    return text, None, None, ''
+
+
+EPITHET = re.compile(r'^[a-z][a-z-]+$')
+
+
+def take_epithet(name, raw_line, stats=None):
+    """First token of a species-group line, rejected if it is not an epithet.
+
+    These lines always begin with the epithet.  Taking the LAST token instead
+    turned 'uchidai (Townes, Momoi & Townes,1965) (Trichonotus)' into the
+    epithet '(Trichonotus)'.  Anything that still does not look like an epithet
+    is skipped and counted rather than written to the database.
+    """
+    token = name.split()[0] if name and name.split() else None
+    if token and EPITHET.match(token):
+        return token
+    if stats is not None:
+        stats.setdefault('unparsed', []).append(raw_line.strip())
+    return None
 
 
 def parse_genus_line(text):
@@ -65,12 +106,12 @@ def parse_genus_line(text):
     text = text.strip()
 
     # Check for subgenus: Genus (Subgenus) Author,Year
-    match = re.match(r'^([A-Z][a-z]+)\s+\(([A-Z][a-z]+)\)\s+([A-Z][^,]*),(\d{4})$', text)
+    match = re.match(r'^([A-Z][a-z]+)\s+\(([A-Z][a-z]+)\)\s+(' + AUTHOR + r'),(\d{4})$', text)
     if match:
         return match.group(1), match.group(2), match.group(3).strip(), int(match.group(4))
 
-    # Simple genus: Genus Author,Year
-    match = re.match(r'^([A-Z][a-z]+)\s+([A-Z][^,]*),(\d{4})$', text)
+    # Simple genus: Genus Author,Year (author may contain commas, e.g. "Rousse, Villemant & Seyrig")
+    match = re.match(r'^([A-Z][a-z]+)\s+(' + AUTHOR + r'),(\d{4})$', text)
     if match:
         return match.group(1), None, match.group(2).strip(), int(match.group(3))
 
@@ -95,7 +136,7 @@ def import_nomenclature(filepath, conn):
     cursor.execute("SELECT id FROM sources WHERE citation_key = 'taxapad_2016'")
     source_id = cursor.fetchone()[0]
 
-    with open(filepath, 'r', encoding='utf-8', errors='replace') as f:
+    with open(filepath, 'r', encoding='latin-1') as f:
         lines = f.readlines()
 
     lines = [line.rstrip('\n\r') for line in lines]
@@ -114,23 +155,21 @@ def import_nomenclature(filepath, conn):
         'subspecies': 0,
         'genus_synonyms': 0,
         'species_synonyms': 0,
-        'subspecies_synonyms': 0
+        'subspecies_synonyms': 0,
+        'fossil': 0
     }
 
-    # Try to detect subfamily from filename (e.g., Ichneumoninae_nomenclature.txt)
+    # Try to set initial subfamily context from filename (e.g., Ichneumoninae_nomenclature.txt).
+    # Only look up — never insert — to avoid ghost entries when the filename spelling differs
+    # from the canonical name defined inside the file.
     filename = filepath.name if hasattr(filepath, 'name') else str(filepath)
     filename_match = re.match(r'^([A-Za-z]+inae)', filename.split('/')[-1])
     if filename_match:
         subfamily_name = filename_match.group(1).upper()
-        cursor.execute("""
-            INSERT OR IGNORE INTO subfamilies (name, source_id)
-            VALUES (?, ?)
-        """, (subfamily_name, source_id))
         cursor.execute("SELECT id FROM subfamilies WHERE name = ?", (subfamily_name,))
         result = cursor.fetchone()
         if result:
             current_subfamily_id = result[0]
-            stats['subfamilies'] += 1
 
     for line in lines:
         if not line.strip():
@@ -138,7 +177,7 @@ def import_nomenclature(filepath, conn):
 
         indent = get_indentation(line)
         stripped = line.strip()
-        clean_text, annotations = parse_annotations(stripped)
+        clean_text, annotations, fossil = parse_annotations(stripped)
         annotations_json = json.dumps(annotations) if annotations else None
 
         # SUBFAMILY or TRIBE (ALL CAPS at indent 0)
@@ -176,13 +215,14 @@ def import_nomenclature(filepath, conn):
             genus_name, subgenus, author, year = parse_genus_line(clean_text)
 
             cursor.execute("""
-                INSERT OR IGNORE INTO genera (tribe_id, subfamily_id, name, subgenus, author, year, annotations, source_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """, (current_tribe_id, current_subfamily_id, genus_name, subgenus, author, year, annotations_json, source_id))
+                INSERT OR IGNORE INTO genera (tribe_id, subfamily_id, name, subgenus, author, year, source_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (current_tribe_id, current_subfamily_id, genus_name, subgenus, author, year, source_id))
 
             cursor.execute("""
                 SELECT id FROM genera WHERE name = ? AND (subgenus = ? OR (subgenus IS NULL AND ? IS NULL))
-            """, (genus_name, subgenus, subgenus))
+                  AND subfamily_id = ?
+            """, (genus_name, subgenus, subgenus, current_subfamily_id))
             result = cursor.fetchone()
             if result:
                 current_genus_id = result[0]
@@ -206,14 +246,34 @@ def import_nomenclature(filepath, conn):
         # SPECIES (2 spaces, lowercase)
         if indent == 2 and clean_text and clean_text[0].islower() and current_genus_id:
             name, author, year, original_genus = parse_author_citation(clean_text)
-            epithet = name.split()[-1] if name else None
+            epithet = take_epithet(name, line, stats)
 
             if epithet:
+                # Check for [fossil] annotation
+                fossil = 1 if '[fossil]' in stripped else 0
+                
+                cursor.execute("""
+                    SELECT id, author, year FROM species WHERE genus_id = ? AND epithet = ?
+                """, (current_genus_id, epithet))
+                existing = cursor.fetchone()
+                # Taxapad can list two valid species with one binomen (an
+                # unresolved homonymy, e.g. Pimpla rufipes Brullé and (Miller)).
+                # INSERT OR IGNORE used to fold the second into the first, along
+                # with its synonyms and subspecies. Report it and skip the
+                # second name and its block instead.
+                if existing and (existing[1], existing[2]) != (author, year):
+                    print(f"  HOMONYM: {epithet} {author}, {year} collides with species "
+                          f"{existing[0]} ({existing[1]}, {existing[2]}); skipped with its synonyms")
+                    stats.setdefault('homonym_collisions', []).append((current_genus_id, epithet, author, year))
+                    current_species_id = None
+                    current_subspecies_id = None
+                    continue
+
                 cursor.execute("""
                     INSERT OR IGNORE INTO species
-                    (genus_id, epithet, author, year, original_genus, source_id)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                """, (current_genus_id, epithet, author, year, original_genus, source_id))
+                    (genus_id, epithet, author, year, original_genus, source_id, fossil)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, (current_genus_id, epithet, author, year, original_genus, source_id, fossil))
 
                 cursor.execute("""
                     SELECT id FROM species WHERE genus_id = ? AND epithet = ?
@@ -222,14 +282,19 @@ def import_nomenclature(filepath, conn):
                 if result:
                     current_species_id = result[0]
                     stats['species'] += 1
+                    if fossil:
+                        stats['fossil'] += 1
+                        cursor.execute("""
+                            UPDATE species SET fossil = 1, updated_at = datetime('now')
+                            WHERE id = ?
+                        """, (current_species_id,))
                 current_subspecies_id = None
             continue
 
         # SUBSPECIES (4 spaces, lowercase)
         if indent == 4 and clean_text and clean_text[0].islower() and current_species_id:
             name, author, year, original_genus = parse_author_citation(clean_text)
-            parts = name.split()
-            ssp_epithet = parts[-1] if parts else None
+            ssp_epithet = take_epithet(name, line, stats)
 
             if ssp_epithet:
                 cursor.execute("""
@@ -250,7 +315,7 @@ def import_nomenclature(filepath, conn):
         # SPECIES SYNONYM (6 spaces, lowercase)
         if indent == 6 and clean_text and clean_text[0].islower() and current_species_id:
             name, author, year, original_genus = parse_author_citation(clean_text)
-            epithet = name.split()[-1] if name else None
+            epithet = take_epithet(name, line, stats)
 
             if epithet:
                 cursor.execute("""
@@ -264,7 +329,7 @@ def import_nomenclature(filepath, conn):
         # SUBSPECIES SYNONYM (8 spaces, lowercase)
         if indent == 8 and clean_text and clean_text[0].islower() and current_subspecies_id:
             name, author, year, original_genus = parse_author_citation(clean_text)
-            epithet = name.split()[-1] if name else None
+            epithet = take_epithet(name, line, stats)
 
             if epithet:
                 cursor.execute("""
@@ -280,8 +345,6 @@ def import_nomenclature(filepath, conn):
 
 
 def main():
-    import sys
-
     if len(sys.argv) < 2:
         print("Usage: import_nomenclature.py <nomenclature_file.txt>")
         sys.exit(1)
@@ -291,7 +354,7 @@ def main():
         print(f"File not found: {filepath}")
         sys.exit(1)
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = connect_db()
 
     print(f"Importing nomenclature from: {filepath}")
     stats = import_nomenclature(filepath, conn)

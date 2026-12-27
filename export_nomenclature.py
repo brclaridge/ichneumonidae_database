@@ -685,6 +685,34 @@ def export_nomenclature(cur, subfamily_name, out_dir, has_annotations=True,
         if g_od:
             genera[g_key]["originalDescription"] = g_od
 
+        # Type species: genera.type_species_id (set by hand) wins over
+        # type_designations (Taxapad and typeof imports). Looked up across
+        # every row with this name, since duplicates of a genus row exist and
+        # the designation may hang off one that has no species.
+        cur.execute("""
+            SELECT sg.name, s.epithet, s.author, s.year, td.designation_type, td.notes, s.original_genus
+            FROM genera g2
+            LEFT JOIN type_designations td ON td.genus_id = g2.id
+            JOIN species s ON s.id = coalesce(g2.type_species_id, td.type_species_id)
+            JOIN genera sg ON sg.id = s.genus_id
+            WHERE g2.name = ? AND g2.subgenus IS ?
+              AND g2.subfamily_id = (SELECT subfamily_id FROM genera WHERE id = ?)
+            ORDER BY (g2.type_species_id IS NULL), g2.id
+            LIMIT 1
+        """, (g_name, g_subgenus, g_id))
+        ts = cur.fetchone()
+        if ts:
+            ts_genus, ts_ep, ts_a, ts_y, ts_fix, ts_notes, ts_og = ts
+            entry = {"genus": ts_genus, "epithet": ts_ep, "author": _format_author_year(ts_a, ts_y)}
+            if ts_og and ts_og != ts_genus:
+                entry["originalGenus"] = ts_og
+            if ts_fix:
+                entry["fixation"] = ts_fix
+            m = re.search(r"nominal species (.+)$", ts_notes or "")
+            if m:
+                entry["nominal"] = m.group(1)
+            genera[g_key]["typeSpecies"] = entry
+
     output = {
         "subfamily": subfam_row[0],
         "subfamilyAuthor": subfam_author,
@@ -838,6 +866,60 @@ def export_hosts(cur, subfamily_name, out_dir):
     return {"species": len(by_species), "records": len(rows)}
 
 
+# Fields the site's post-export scripts write into data/figures/*.json and the
+# DB never holds: resolve_pensoft_figure_urls.py (url, for figures the scrape
+# left url-less), mirror_pensoft_figures.py (file, thumb, width, height) and
+# classify_figure_species.py (species, scope, sex, habitus, year). Without
+# them published-figures.js shows nothing, so a re-export must keep them.
+_FIGURE_SITE_FIELDS = ("url", "file", "thumb", "width", "height",
+                       "species", "scope", "sex", "habitus", "year")
+
+
+def _figure_identity(sp_key, fig):
+    return (sp_key, fig.get("sourceKey") or fig.get("source"),
+            fig.get("label"), fig.get("caption"))
+
+
+def _carry_over_figure_fields(out_file, output, db_source_keys=frozenset()):
+    """Copy the site-side fields from the existing file onto matching figures.
+
+    A figure matches on species, source, label and caption. One whose caption
+    or label changed in the DB starts bare and needs the pipeline re-run.
+    A url already set from the DB always wins over the carried one.
+
+    Figures added to the JSON by hand (the Psyche, PLOS and SciELO papers, which
+    have no pensoft_articles row) are kept whole: any old figure whose sourceKey
+    is not one the DB exports figures for. Without this a re-export silently
+    dropped them (50 Porter Psyche figures, 2026-11-30).
+    """
+    if not out_file.exists():
+        return
+    try:
+        with open(out_file, encoding="utf-8") as f:
+            old = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return
+    previous = {}
+    for sp_key, entry in old.items():
+        for fig in (entry or {}).get("figures", []):
+            previous.setdefault(_figure_identity(sp_key, fig), fig)
+    for sp_key, entry in output.items():
+        for fig in entry["figures"]:
+            prev = previous.get(_figure_identity(sp_key, fig))
+            if not prev:
+                continue
+            for field in _FIGURE_SITE_FIELDS:
+                if field in prev and field not in fig:
+                    fig[field] = prev[field]
+    for sp_key, entry in old.items():
+        for fig in (entry or {}).get("figures", []):
+            key = fig.get("sourceKey")
+            if key and key not in db_source_keys:
+                output.setdefault(sp_key, {"figures": []})["figures"].append(fig)
+    for sp_key in sorted(output):
+        output[sp_key] = output.pop(sp_key)
+
+
 def export_figures(cur, subfamily_name, out_dir):
     """Export Pensoft figures JSON for a single subfamily."""
     cur.execute("""
@@ -881,6 +963,9 @@ def export_figures(cur, subfamily_name, out_dir):
     output = {sp: {"figures": figs} for sp, figs in sorted(by_species.items())}
 
     out_file = out_dir / f"{subfamily_name.lower()}_figures.json"
+    db_source_keys = {k for (k,) in cur.execute(
+        "SELECT DISTINCT src.citation_key FROM pensoft_articles pa JOIN sources src ON src.id = pa.source_id")}
+    _carry_over_figure_fields(out_file, output, db_source_keys)
     with open(out_file, "w", encoding="utf-8") as f:
         json.dump(output, f, ensure_ascii=False, indent=2)
 
@@ -1014,6 +1099,24 @@ def export_keys(cur, subfamily_name, out_dir):
                                + clean_title[generic.end():])
             else:
                 clean_title = f"Key to {scope_genus} species — {clean_title}"
+        elif not scope_genus and clean_title and row_has_broader_scope:
+            # A subfamily- or tribe-wide key headed just "Key to species"
+            # (the paper's own heading) reads as a key to every species.
+            # Name its taxon, and its region when the row records one.
+            generic = re.match(
+                r'^(identification\s+)?key\s+to\s+(the\s+)?species\b', clean_title, re.I)
+            if generic:
+                if k_row[3]:
+                    cur.execute("SELECT name FROM tribes WHERE id=?", (k_row[3],))
+                else:
+                    cur.execute("SELECT name FROM subfamilies WHERE id=?", (k_row[2],))
+                t = cur.fetchone()
+                taxon = t[0].strip().capitalize() if t and t[0] else None
+                if taxon or region:
+                    where = f"{region} " if region else ""
+                    clean_title = (f"Key to {where}species"
+                                   + (f" of {taxon}" if taxon else "")
+                                   + clean_title[generic.end():])
 
         key_entry = {
             "title": clean_title,
@@ -1190,11 +1293,55 @@ def export_monograph_treatments(cur, subfamily_name, out_dir):
                 pass
         by_taxon.setdefault(key, []).append(entry)
 
+    # The IoNA file is shared with site-side builders (build_gauld_1988_treatments.py,
+    # build_cresson_treatments.py, build_monograph_treatments.py) whose treatments
+    # never enter this DB. Overwriting the file wiped them: Townes 1962 and Heinrich
+    # 1977 in September, Gauld 1988 and Cresson on 2026-10-19. So entries written
+    # here carry "origin": "ichdb" and only those are replaced. A source a builder
+    # already supplies to the file belongs to that builder: the DB's Townes 1962
+    # rows are an April trial on Agrothereutes that the pipeline superseded.
+    for entries in by_taxon.values():
+        for e in entries:
+            e["origin"] = "ichdb"
     out_file = out_dir / f"{subfamily_name.lower()}_monograph_treatments.json"
+    doc = {"subfamily": subfamily_name}
+    existing = {}
+    if out_file.exists():
+        with open(out_file, encoding="utf-8") as f:
+            doc = json.load(f)
+        for key, entries in doc.get("treatments", {}).items():
+            existing[key] = [entries] if isinstance(entries, dict) else entries
+    built = {e.get("sourceKey") for v in existing.values() for e in v if e.get("origin") != "ichdb"}
+    merged = {}
+    kept = 0
+    for key in set(by_taxon) | set(existing):
+        ours = [e for e in by_taxon.get(key, []) if e["sourceKey"] not in built]
+        # Put ours back where the last export's entries sat, so the builders
+        # (which append their own) and this export agree on the order.
+        out, placed = [], False
+        for e in existing.get(key, []):
+            if e.get("origin") != "ichdb":
+                out.append(e)
+                kept += 1
+            elif not placed:
+                out.extend(ours)
+                placed = True
+        if not placed:
+            out.extend(ours)
+        if out:
+            merged[key] = out
+    by_taxon = merged
+    doc["treatments"] = dict(sorted(by_taxon.items()))
+    # Same header and serialisation as build_monograph_treatments.merge_with_existing,
+    # so its --check does not see a file this export touched as stale.
+    sources = {e.get("sourceKey") for v in by_taxon.values() for e in v if e.get("sourceKey")}
+    if len(sources) > 1:
+        doc.pop("source", None)
+        doc.pop("sourceKey", None)
+        doc["sources"] = sorted(sources)
     with open(out_file, "w", encoding="utf-8") as f:
-        json.dump({"subfamily": subfamily_name, "treatments": by_taxon}, f,
-                  ensure_ascii=False, indent=2)
-    return {"treatments": len(rows), "taxa": len(by_taxon)}
+        f.write(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
+    return {"treatments": len(rows), "taxa": len(by_taxon), "kept": kept}
 
 
 def export_monograph_figures(cur, subfamily_name, out_dir):
@@ -1542,7 +1689,8 @@ def run_export(db_path=None, base_out_dir=None):
 
         mono_result = export_monograph_treatments(cur, subfam, monograph_dir) if mono_ready else None
         if mono_result:
-            print(f"  monograph treatments: {mono_result['treatments']} records across {mono_result['taxa']} taxa")
+            print(f"  monograph treatments: {mono_result['treatments']} records across {mono_result['taxa']} taxa"
+                  f" ({mono_result['kept']} kept from site-side builders)")
             result_entry["monograph_treatments"] = mono_result
 
         mono_figs_result = export_monograph_figures(cur, subfam, monograph_figures_dir) if mono_fig_ready else None
